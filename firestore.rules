@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only FastAPI (Admin SDK) writes. The browser can read only its own business.
+    // Anything not listed is denied.
+    match /businesses/{bid} {
+      function member() {
+        return request.auth != null && request.auth.token.get('bid', '') == bid;
+      }
+      allow read: if member();
+      match /{collection}/{id} {
+        allow read: if member()
+          && collection in ['customers', 'invoices', 'charges', 'payments', 'payment_complements'];
+      }
+      allow write: if false;
+    }
+  }
+}

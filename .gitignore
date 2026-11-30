@@ -1,0 +1,14 @@
+node_modules
+dist
+.firebase
+.venv
+__pycache__
+.pytest_cache
+.env
+.env.*
+!.env.example
+!frontend/.env.development
+*.local
+*service-account*.json
+*.log
+.DS_Store
