@@ -2,7 +2,22 @@
   "name": "clavis-web",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vue-tsc --noEmit && vite build", "preview": "vite preview" },
-  "dependencies": { "firebase": "^13.4.0", "vue": "^3.5.46", "vue-router": "^5.5.3" },
-  "devDependencies": { "@vitejs/plugin-vue": "^6.0.11", "typescript": "~5.9.0", "vite": "^8.4.0", "vue-tsc": "^3.3.14" }
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "typescript": "~5.9.0",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
+  }
 }
