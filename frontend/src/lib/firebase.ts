@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth } from 'firebase/auth'
 
 const env = import.meta.env
-const app = initializeApp({
+export const app = initializeApp({
   apiKey: env.VITE_FIREBASE_API_KEY,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: env.VITE_FIREBASE_PROJECT_ID,
@@ -13,6 +13,7 @@ const app = initializeApp({
 
 export const auth = getAuth(app)
 auth.languageCode = 'es'
-if (env.DEV && env.VITE_USE_EMULATORS === 'true') {
+export const useEmulators = env.DEV && env.VITE_USE_EMULATORS === 'true'
+if (useEmulators) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099')
 }

@@ -14,12 +14,19 @@ export const access = ref<Access | null>(null)
 export const sessionError = ref('')
 export const isLoggedIn = computed(() => user.value !== null)
 
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   const token = await auth.currentUser?.getIdToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const res = await fetch(`/api${path}`, { ...init, headers })
-  if (!res.ok) throw new Error(`Error ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.detail
+    throw new ApiError(res.status, typeof detail === 'string' ? detail : 'No pudimos completar la operación.')
+  }
   return res.json()
 }
 

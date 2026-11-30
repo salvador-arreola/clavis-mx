@@ -1,10 +1,13 @@
 from fastapi import Depends, FastAPI
 from firebase_admin import auth
 
+from . import invoices, webhooks
 from .access import resolve
 from .auth import current_token
 
 app = FastAPI(title="Clavis API", docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(invoices.router)
+app.include_router(webhooks.router)
 
 
 @app.get("/api/health")

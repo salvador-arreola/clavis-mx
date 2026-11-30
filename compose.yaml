@@ -5,6 +5,11 @@ x-env: &env
   FIRESTORE_EMULATOR_HOST: emulators:8081
   OWNER_EMAILS: owner@example.com
   DEMO_EMAIL: jurado@example.com
+  # Defaults to the fake pey. Override in a root .env file (git-ignored) to use the real one.
+  PEY_BASE_URL: ${PEY_BASE_URL:-http://pey:9000}
+  PEY_API_KEY: ${PEY_API_KEY:-local-key}
+  PEY_WEBHOOK_SECRET: ${PEY_WEBHOOK_SECRET:-whsec_bG9jYWwtZGV2ZWxvcG1lbnQtc2VjcmV0}
+  PEY_BANK_ACCOUNT_ID: ${PEY_BANK_ACCOUNT_ID:-}
 
 services:
   emulators:
@@ -31,3 +36,11 @@ services:
     volumes: ["./backend/app:/srv/app:ro"]
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
     depends_on: { emulators: { condition: service_healthy } }
+  pey:
+    build: ./backend
+    environment:
+      PEY_WEBHOOK_SECRET: whsec_bG9jYWwtZGV2ZWxvcG1lbnQtc2VjcmV0
+      WEBHOOK_URL: http://api:8080/api/webhooks/pey
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["./dev/fake_pey.py:/srv/fake_pey.py:ro"]
+    command: ["uvicorn", "fake_pey:app", "--host", "0.0.0.0", "--port", "9000"]

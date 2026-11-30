@@ -1,0 +1,62 @@
+"""pey API client. Never logs the API key or response bodies."""
+import logging
+import os
+
+import httpx
+
+log = logging.getLogger(__name__)
+
+
+class PeyError(Exception):
+    def __init__(self, status: int | None):
+        super().__init__(f"pey error: {status}")
+        self.status = status
+
+
+def _request(method: str, path: str, **kwargs) -> dict:
+    key = os.getenv("PEY_API_KEY")
+    if not key:
+        log.error("PEY_API_KEY is not set")
+        raise PeyError(None)
+    base = os.getenv("PEY_BASE_URL", "https://api.pey.mx")
+    try:
+        res = httpx.request(
+            method, base + path, headers={"Authorization": f"Bearer {key}"}, timeout=15, **kwargs
+        )
+    except httpx.HTTPError as e:
+        log.warning("pey %s failed: %s", path, type(e).__name__)
+        raise PeyError(None) from e
+    if res.is_error:
+        log.warning("pey %s returned %s", path, res.status_code)
+        raise PeyError(res.status_code)
+    try:
+        return res.json()
+    except ValueError as e:
+        raise PeyError(res.status_code) from e
+
+
+def create_qr(*, amount_cents: int, concept: str, expiration: int, num_ref: str, metadata: dict) -> dict:
+    body = {
+        "amount": amount_cents / 100,
+        "concept": concept[:40],
+        "expiration": expiration,
+        "numRef": num_ref,
+        "metadata": metadata,
+    }
+    if account := os.getenv("PEY_BANK_ACCOUNT_ID"):
+        body["bankAccountId"] = account
+    data = _request("POST", "/codi/qr", json=body)
+    if not data.get("id") or not data.get("qrString"):
+        raise PeyError(None)
+    return data
+
+
+def qr_transactions(qr_id: str) -> list[dict]:
+    items, token = [], None
+    for _ in range(10):
+        data = _request("GET", f"/transaction/codi/qr/{qr_id}", params={"nextToken": token} if token else None)
+        items += data.get("items") or []
+        token = data.get("nextToken")
+        if not token:
+            break
+    return items

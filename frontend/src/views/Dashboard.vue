@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import Invoices from '../components/Invoices.vue'
 import { access, authMessage, loadAccess, logout, refreshVerification, resendVerification, sessionError, user } from '../lib/session'
 
 const message = ref('')
@@ -28,7 +29,7 @@ async function act(action: () => unknown, done = '') {
     <template v-else>
       <p v-if="access.role === 'viewer'" class="notice">Estás viendo un negocio ficticio.</p>
       <p v-else-if="access.role === 'demo'" class="notice">Cuenta de demostración.</p>
-      <p>Aún no hay facturas.</p>
+      <Invoices :key="access.bid" :bid="access.bid" :can-charge="access.role !== 'viewer'" />
     </template>
   </main>
 </template>
