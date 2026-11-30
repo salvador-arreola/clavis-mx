@@ -8,7 +8,7 @@ import { auth } from './firebase'
 
 export interface Access { bid: string; role: 'owner' | 'demo' | 'viewer' }
 
-// Single state for the whole app (in the old Clavis, each component opened its own listener).
+// Single session state shared by the whole app.
 export const user = shallowRef<User | null>(null)
 export const access = ref<Access | null>(null)
 export const sessionError = ref('')
