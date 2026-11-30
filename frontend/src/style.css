@@ -1,0 +1,22 @@
+:root { font-family: system-ui, sans-serif; color: #14231f; background: #f5f8f6; --accent: #0b6b50; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.brand { color: var(--accent); font-weight: 700; text-decoration: none; }
+.card { max-width: 400px; margin: 8vh auto; padding: 2rem; background: #fff; border: 1px solid #d8e2dd; border-radius: 12px; }
+.hero { max-width: 640px; margin: 18vh auto; padding: 0 1.5rem; }
+.hero h1 { font-size: 2.6rem; line-height: 1.1; }
+.page { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+.bar { display: flex; gap: 1rem; align-items: center; padding: .75rem 1.5rem; background: #fff; border-bottom: 1px solid #d8e2dd; }
+.bar span { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+form, label { display: grid; gap: .5rem; }
+form { gap: 1rem; }
+input { font: inherit; padding: .65rem; border: 1px solid #a9bab2; border-radius: 8px; }
+.btn { font: inherit; display: inline-block; padding: .65rem 1rem; border: 1px solid #a9bab2; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; text-decoration: none; }
+.card .btn { width: 100%; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .6; cursor: default; }
+.or { text-align: center; color: #55665f; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1rem; }
+nav button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.error { color: #a51d1d; }
+.notice { padding: .75rem 1rem; background: #fff6dc; border-radius: 8px; }

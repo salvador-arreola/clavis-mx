@@ -1,0 +1,33 @@
+# Local environment. Ports bind to 127.0.0.1 only; data is lost on shutdown.
+x-env: &env
+  GOOGLE_CLOUD_PROJECT: demo-clavis
+  FIREBASE_AUTH_EMULATOR_HOST: emulators:9099
+  FIRESTORE_EMULATOR_HOST: emulators:8081
+  OWNER_EMAILS: owner@example.com
+  DEMO_EMAIL: jurado@example.com
+
+services:
+  emulators:
+    build: ./dev
+    ports: ["127.0.0.1:9099:9099", "127.0.0.1:8081:8081"]
+    volumes:
+      - ./firebase.json:/srv/firebase.json:ro
+      - ./firestore.rules:/srv/firestore.rules:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "Promise.all([9099,8081].map(p=>fetch('http://127.0.0.1:'+p))).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+  seed:
+    build: ./backend
+    environment: *env
+    volumes: ["./dev/seed.py:/srv/seed.py:ro"]
+    command: ["python", "seed.py"]
+    depends_on: { emulators: { condition: service_healthy } }
+  api:
+    build: ./backend
+    environment: *env
+    ports: ["127.0.0.1:8000:8080"]
+    volumes: ["./backend/app:/srv/app:ro"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+    depends_on: { emulators: { condition: service_healthy } }
