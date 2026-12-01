@@ -43,19 +43,27 @@ gcloud iam service-accounts create clavis-api-run --project $PROJECT
 for role in roles/datastore.user roles/firebaseauth.admin; do
   gcloud projects add-iam-policy-binding $PROJECT --member serviceAccount:$SA --role $role --condition=None
 done
-NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
-gcloud projects add-iam-policy-binding $PROJECT --condition=None \
-  --member serviceAccount:$NUMBER-compute@developer.gserviceaccount.com --role roles/run.builder
 ```
 
-Store the pey secrets. The prompt keeps them out of the shell history:
+Create the pey secrets with placeholders, so the API can start before the real values exist. The webhook placeholder
+must be random: with a guessable one, anyone could sign fake payments.
+
+```sh
+printf %s placeholder | gcloud secrets create pey-api-key --data-file=- --project $PROJECT
+python3 -c "import base64,secrets;print('whsec_'+base64.b64encode(secrets.token_bytes(32)).decode(),end='')" |
+  gcloud secrets create pey-webhook-secret --data-file=- --project $PROJECT
+for name in pey-api-key pey-webhook-secret; do
+  gcloud secrets add-iam-policy-binding $name --project $PROJECT \
+    --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
+done
+```
+
+Set the real values later. The prompt keeps them out of the shell history, and a new revision is needed to load them:
 
 ```sh
 for name in pey-api-key pey-webhook-secret; do
   printf '%s: ' $name; read -rs VALUE; echo
-  printf %s "$VALUE" | gcloud secrets create $name --data-file=- --project $PROJECT
-  gcloud secrets add-iam-policy-binding $name --project $PROJECT \
-    --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
+  printf %s "$VALUE" | gcloud secrets versions add $name --data-file=- --project $PROJECT
 done
 unset VALUE
 ```
@@ -69,25 +77,42 @@ In the Firebase console:
 
 ## 1. API, without traffic
 
-`--set-env-vars` and `--set-secrets` replace the whole list: pass every variable each time.
+Build the image in Cloud Build and tag it with the commit. Run this from a clean `main` that matches GitHub, so the tag
+tells the truth:
 
 ```sh
-gcloud run deploy clavis-api --source backend --project $PROJECT --region $REGION \
-  --service-account $SA --allow-unauthenticated --max-instances 3 --memory 512Mi \
-  --set-env-vars "^;^GOOGLE_CLOUD_PROJECT=$PROJECT;OWNER_EMAILS=OWNER;DEMO_EMAIL=DEMO" \
-  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest \
-  --no-traffic --tag next
+git fetch && test -z "$(git status --porcelain)" && test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || echo STOP
+COMMIT=$(git rev-parse HEAD)
+IMAGE=$REGION-docker.pkg.dev/$PROJECT/clavis/clavis-api:$COMMIT
+gcloud builds submit backend --tag $IMAGE --project $PROJECT --region $REGION \
+  --gcs-source-staging-dir gs://run-sources-$PROJECT-$REGION/builds
 ```
 
-Replace `OWNER` and `DEMO` with the real emails. To settle into a specific account, add `;PEY_BANK_ACCOUNT_ID=...`.
-`--no-traffic` fails if the service does not exist yet: drop it on the first deployment.
+Do not use `gcloud run deploy --source`: it stores images in a separate `cloud-run-source-deploy` repository, without
+the commit tag.
 
-Test the `next` URL that the command prints:
+Deploy it. `--set-env-vars` and `--set-secrets` replace the whole list: pass every variable each time. Without
+`--no-traffic` the revision goes live at once.
 
 ```sh
-curl https://next---<service-url>/api/health                      # {"ok":true}
-curl -X POST https://next---<service-url>/api/session              # 401
-curl -X POST https://next---<service-url>/api/webhooks/pey -d '{}' # 400
+gcloud run deploy clavis-api --image $IMAGE --project $PROJECT --region $REGION \
+  --service-account $SA --max-instances 3 --memory 512Mi \
+  --set-env-vars "^;^GOOGLE_CLOUD_PROJECT=$PROJECT;OWNER_EMAILS=OWNER;DEMO_EMAIL=DEMO" \
+  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest \
+  --update-labels commit-sha=$COMMIT --no-traffic --tag next
+```
+
+Replace `OWNER` and `DEMO` with the real emails, or leave them out: then no account can charge. To settle into a
+specific account, add `;PEY_BANK_ACCOUNT_ID=...`. The service is public because its IAM invoker check is disabled; a new
+service needs `--no-invoker-iam-check`, and cannot use `--no-traffic` on its first deployment.
+
+Cloud Run pins the revision to the image digest. Test the `next` URL that the command prints:
+
+```sh
+curl https://next---<service-url>/api/health                         # {"ok":true}
+curl -X POST https://next---<service-url>/api/session                 # 401
+curl -X POST https://next---<service-url>/api/webhooks/pey -d '{}'    # 400
+curl https://next---<service-url>/api/public/pay/does-not-exist       # 404: Firestore is reachable
 ```
 
 ## 2. Switch over
@@ -108,14 +133,12 @@ Publishing the rules replaces the current ones. Save a copy from the Firebase co
 3. In the pey portal, point the webhook to `https://app.clavis.mx/api/webhooks/pey`.
 4. Create a $0.01 invoice, pay it, and see it turn paid **without** pressing "Revisar pago".
 
-Setting up a webhook creates its secret. If it differs from the stored one, add a version and redeploy:
-
-```sh
-printf 'pey-webhook-secret: '; read -rs VALUE; echo
-printf %s "$VALUE" | gcloud secrets versions add pey-webhook-secret --data-file=- --project $PROJECT; unset VALUE
-```
+Setting up a webhook creates its secret. If it differs from the stored one, set the real value as shown in the one-time
+setup and deploy a new revision.
 
 ## Rollback
+
+A revision needs its image: do not delete the images of revisions you may return to.
 
 - API: `gcloud run revisions list --service clavis-api --project $PROJECT --region $REGION`, then
   `gcloud run services update-traffic clavis-api --to-revisions REVISION=100 --project $PROJECT --region $REGION`.
