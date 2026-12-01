@@ -17,7 +17,7 @@ Open http://localhost:5173. The password for every account is `clavis1234`.
 | --- | --- |
 | owner@example.com | main business (local) |
 | jurado@example.com | demo account for the judges |
-| nuevo@example.com | fictional data |
+| nuevo@example.com | its own sandbox, with simulated payments |
 
 Verification and password reset emails are not sent: their links appear in `docker compose logs emulators`.
 

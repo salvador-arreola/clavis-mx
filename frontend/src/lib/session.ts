@@ -6,7 +6,7 @@ import {
 } from 'firebase/auth'
 import { auth } from './firebase'
 
-export interface Access { bid: string; role: 'owner' | 'demo' | 'viewer' }
+export interface Access { bid: string; role: 'owner' | 'demo' | 'sandbox' }
 
 // Single session state shared by the whole app.
 export const user = shallowRef<User | null>(null)

@@ -28,9 +28,9 @@ async function act(action: () => unknown, done = '') {
     <p v-if="sessionError" class="error" role="alert">{{ sessionError }} <button class="btn" @click="loadAccess">Reintentar</button></p>
     <p v-else-if="!access">Cargando…</p>
     <template v-else>
-      <p v-if="access.role === 'viewer'" class="info">Estás viendo un negocio ficticio.</p>
+      <p v-if="access.role === 'sandbox'" class="info"><strong>Espacio de prueba.</strong> Los pagos son simulados: no se mueve dinero y ningún banco puede leer estos QR.</p>
       <p v-else-if="access.role === 'demo'" class="info">Cuenta de demostración.</p>
-      <Invoices :key="access.bid" :bid="access.bid" :can-charge="access.role !== 'viewer'" />
+      <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'" />
     </template>
   </main>
 </template>

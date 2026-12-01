@@ -7,10 +7,13 @@ from functools import lru_cache
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
 
+from .access import is_sandbox
+
 QR_SECONDS = 7 * 24 * 3600
 LOCK = timedelta(seconds=45)
 DEMO_MAX_CENTS = 100
 DEMO_DAILY_QRS = 30
+SANDBOX_MAX_INVOICES = 50
 
 
 class Conflict(Exception):
@@ -55,6 +58,8 @@ def create_invoice(bid: str, customer: str, concept: str, total_cents: int) -> s
     @firestore.transactional
     def run(tx):
         folio = ((counter.get(transaction=tx).to_dict() or {}).get("folio") or 0) + 1
+        if is_sandbox(bid) and folio > SANDBOX_MAX_INVOICES:
+            raise QuotaExceeded
         if folio > 9_999_999:
             raise Conflict("No more folios")  # numRef holds 7 digits
         tx.set(counter, {"folio": folio}, merge=True)
@@ -152,6 +157,7 @@ def public_invoice(token: str) -> dict:
         "concept": invoice["concept"], "status": invoice["status"],
         "remainingCents": max(0, invoice["totalCents"] - invoice["paidCents"]),
         "qrString": charge["qrString"] if charge else None,
+        "simulated": is_sandbox(target["bid"]),
     }
 
 
@@ -180,6 +186,9 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         return "unmatched"
 
     bid, invoice_id = index["bid"], index["invoiceId"]
+    # Simulated and real payments never mix.
+    if is_sandbox(bid) != (source == "simulated"):
+        raise RuntimeError("Payment source does not match the business")
     ref = _invoice(bid, invoice_id)
     pay_ref = _business(bid).collection("payments").document(transaction_id)
 
@@ -196,3 +205,28 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         return "recorded"
 
     return run(client.transaction())
+
+
+def simulate_payment(bid: str, invoice_id: str, kind: str) -> str:
+    """Pay a sandbox invoice. Amounts and ids are ours, so retries and double clicks count once."""
+    if not is_sandbox(bid):
+        raise RuntimeError("Only sandboxes can simulate payments")
+    invoice = get_invoice(bid, invoice_id)
+    remaining = invoice["totalCents"] - invoice["paidCents"]
+    if kind == "again":
+        if invoice["status"] != "paid":
+            raise Conflict("Solo una factura pagada se puede pagar de nuevo")
+        qr_id, tx_id, amount = invoice_charge_ids(bid, invoice_id)[0], f"SIM-{invoice_id}-again", invoice["totalCents"]
+    else:
+        charge = _active(invoice)
+        if charge is None:
+            raise Conflict("Genera un QR antes de simular el pago")
+        if kind == "partial" and remaining < 2:
+            raise Conflict("El monto es muy pequeño para un pago parcial")
+        # One payment per QR: full and partial share the id.
+        qr_id, tx_id = charge["id"], f"SIM-{charge['id']}"
+        amount = remaining if kind == "full" else remaining // 2
+    return record_payment(
+        transaction_id=tx_id, qr_id=qr_id, amount_cents=amount, date_paid=None,
+        tracking_key=None, metadata=None, source="simulated",
+    )

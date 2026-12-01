@@ -12,7 +12,7 @@ interface Invoice {
   activeCharge: { id: string; qrString: string; amountCents: number; expiresAt: Timestamp } | null
 }
 
-const props = defineProps<{ bid: string; canCharge: boolean }>()
+const props = defineProps<{ bid: string; simulated: boolean }>()
 const invoices = ref<Invoice[]>([])
 const loaded = ref(false)
 const selectedId = ref('')
@@ -76,6 +76,11 @@ const check = (id: string) => run(async () => {
   notice.value = recorded ? 'Pago encontrado.' : 'Aún no hay pagos nuevos.'
 })
 
+const simulate = (id: string, kind: 'full' | 'partial' | 'again') => run(async () => {
+  await post(`/invoices/${id}/simulate-payment`, { kind })
+  notice.value = 'Pago simulado registrado.'
+})
+
 const copy = () => run(async () => {
   await navigator.clipboard.writeText(payUrl.value)
   notice.value = 'Enlace copiado.'
@@ -90,7 +95,7 @@ const copy = () => run(async () => {
   </dl>
   <p v-if="invoices.length === 100" class="muted">Los totales consideran las últimas 100 facturas.</p>
 
-  <form v-if="canCharge" class="new" @submit.prevent="create">
+  <form class="new" @submit.prevent="create">
     <label>Cliente <input v-model="form.customerName" required maxlength="120" autocomplete="off" /></label>
     <label>Concepto <input v-model="form.concept" required maxlength="40" autocomplete="off" /></label>
     <label>Monto (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
@@ -106,23 +111,30 @@ const copy = () => run(async () => {
       <p>{{ selected.customerName }}<br><span class="muted">{{ selected.concept }}</span></p>
       <p><strong class="num">{{ money(selected.paidCents) }}</strong> de <span class="num">{{ money(selected.totalCents) }}</span></p>
       <template v-if="selected.activeCharge">
-        <QrCode class="qr" :value="selected.activeCharge.qrString" />
+        <QrCode class="qr" :value="selected.activeCharge.qrString" :label="simulated ? 'QR de simulación, no es un cobro' : undefined" />
+        <p v-if="simulated" class="sim">Simulación, no es un cobro</p>
         <p class="muted">Cobro de {{ money(selected.activeCharge.amountCents) }} · QR <code>{{ selected.activeCharge.id }}</code></p>
       </template>
-      <div v-if="canCharge" class="actions">
+      <div class="actions">
         <button v-if="selected.paidCents < selected.totalCents && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
-        <button class="btn" :disabled="busy" @click="check(selected.id)">Revisar pago</button>
+        <template v-if="simulated">
+          <template v-if="hasLiveQr">
+            <button class="btn primary" :disabled="busy" @click="simulate(selected.id, 'full')">Simular pago</button>
+            <button v-if="selected.totalCents - selected.paidCents > 1" class="btn" :disabled="busy" @click="simulate(selected.id, 'partial')">Simular pago parcial</button>
+          </template>
+          <button v-if="selected.status === 'paid'" class="btn" :disabled="busy" @click="simulate(selected.id, 'again')">Simular pago doble</button>
+        </template>
+        <button v-else class="btn" :disabled="busy" @click="check(selected.id)">Revisar pago</button>
         <button class="btn" :disabled="busy" @click="copy">Copiar enlace de pago</button>
         <a class="btn" :href="payUrl" target="_blank" rel="noopener">Abrir pantalla de pago</a>
         <button class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
       </div>
-      <button v-else class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
     </section>
 
     <section v-if="loaded" class="list" aria-label="Facturas">
       <div v-if="!invoices.length" class="empty">
         <h2>Aún no hay facturas.</h2>
-        <p v-if="canCharge" class="muted">Crea la primera con el formulario y aparecerá aquí con su QR.</p>
+        <p class="muted">Crea la primera con el formulario y aparecerá aquí con su QR.</p>
       </div>
       <template v-else>
         <div class="filters" role="group" aria-label="Filtrar por estado">
@@ -153,6 +165,7 @@ const copy = () => run(async () => {
 .work { display: grid; gap: 1.25rem; align-items: start; } .work > * { min-width: 0; }
 .panel { display: grid; gap: 1rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); }
 .panel h2 { font-size: 1.3rem; } .qr { justify-self: center; border: 1px solid var(--line); }
+.sim { padding: .25rem .75rem; justify-self: center; font-weight: 600; color: var(--warn); background: var(--warn-bg); }
 .actions { display: grid; gap: .5rem; }
 .list { background: var(--card); border: 1px solid var(--line); }
 .empty { padding: 2.5rem 1.25rem; display: grid; gap: .5rem; }

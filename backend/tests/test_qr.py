@@ -227,7 +227,7 @@ def test_sync_and_webhook_do_not_double_count(api, monkeypatch):
     assert inv(api, iid)["paidCents"] == 15000
 
 
-def test_viewer_cannot_charge(api):
+def test_unknown_role_cannot_charge(api):
     iid = new(api)
     api.as_role("viewer")
     body = {"customerName": "A", "concept": "B", "totalCents": 1}
@@ -267,7 +267,8 @@ def test_public_page_exposes_only_what_is_needed(api):
     app.dependency_overrides.clear()
     url = f"/api/public/pay/{inv(api, iid)['payToken']}"
     assert api.get(url).json() == {
-        "concept": "Servicio", "status": "pending", "remainingCents": 15000, "qrString": "qr-" + q}
+        "concept": "Servicio", "status": "pending", "remainingCents": 15000, "qrString": "qr-" + q,
+        "simulated": False}
     send(api, event(q, 150))
     assert api.get(url).json()["qrString"] is None
     assert api.get(f"/api/public/pay/{iid}").status_code == 404
