@@ -2,7 +2,7 @@
 import { ref, watchEffect } from 'vue'
 import QRCode from 'qrcode'
 
-const props = defineProps<{ value: string }>()
+const props = withDefaults(defineProps<{ value: string; label?: string }>(), { label: 'Código QR CoDi' })
 const src = ref('')
 watchEffect(async (onCleanup) => {
   let stale = false
@@ -12,4 +12,4 @@ watchEffect(async (onCleanup) => {
 })
 </script>
 
-<template><img v-if="src" :src="src" width="280" height="280" alt="Código QR CoDi" /></template>
+<template><img v-if="src" :src="src" width="280" height="280" :alt="label" /></template>

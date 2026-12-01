@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import BrandMark from '../components/BrandMark.vue'
 import { authMessage, loginWithEmail, loginWithGoogle, register, resetPassword } from '../lib/session'
 
 type Mode = 'login' | 'register' | 'reset'
-const mode = ref<Mode>('login')
+const mode = ref<Mode>(useRoute().query.modo === 'registro' ? 'register' : 'login')
 const name = ref('')
 const email = ref('')
 const password = ref('')
@@ -38,8 +40,13 @@ const submit = () => run(async () => {
 </script>
 
 <template>
-  <main class="card">
-    <RouterLink class="brand" to="/">Clavis</RouterLink>
+  <div class="auth">
+  <aside>
+    <p class="big">Cada pago llega con su factura.</p>
+  </aside>
+  <main>
+  <div class="box">
+    <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
     <h1>{{ title }}</h1>
     <template v-if="mode !== 'reset'">
       <button class="btn" type="button" :disabled="busy" @click="run(loginWithGoogle)">Continuar con Google</button>
@@ -54,16 +61,36 @@ const submit = () => run(async () => {
       </label>
       <label v-if="mode !== 'reset'">Contraseña
         <input v-model="password" type="password" required :minlength="mode === 'register' ? 8 : undefined"
-          :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" />
+          :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" :aria-describedby="mode === 'register' ? 'password-hint' : undefined" />
       </label>
+      <small v-if="mode === 'register'" id="password-hint" class="muted">Mínimo 8 caracteres.</small>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
       <button class="btn primary" :disabled="busy">{{ mode === 'reset' ? 'Enviar enlace' : title }}</button>
     </form>
-    <nav>
-      <button v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
-      <button v-if="mode !== 'register'" type="button" @click="go('register')">Crear cuenta</button>
-      <button v-if="mode !== 'reset'" type="button" @click="go('reset')">Olvidé mi contraseña</button>
-    </nav>
+    <div class="alt">
+      <button class="link" v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
+      <button class="link" v-if="mode !== 'register'" type="button" @click="go('register')">Crear cuenta</button>
+      <button class="link" v-if="mode !== 'reset'" type="button" @click="go('reset')">Olvidé mi contraseña</button>
+    </div>
+  </div>
   </main>
+  </div>
 </template>
+
+<style scoped>
+.auth { min-height: 100dvh; display: grid; }
+aside { display: none; }
+main { display: grid; align-content: center; justify-items: center; padding: 2rem 16px; }
+.box { width: 100%; max-width: 400px; display: grid; gap: 1.25rem; }
+h1 { font-size: 1.9rem; }
+form { display: grid; gap: 1rem; }
+.or { text-align: center; color: var(--muted); }
+.alt { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+small { font-weight: 400; }
+@media (min-width: 900px) {
+  .auth { grid-template-columns: 1fr 1fr; }
+  aside { display: flex; align-items: end; padding: 4rem; color: #fff; background: var(--navy-deep); }
+  .big { font-size: 2.4rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; }
+}
+</style>

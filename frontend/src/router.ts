@@ -3,6 +3,7 @@ import { isLoggedIn, ready } from './lib/session'
 
 export const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior: (to, _from, saved) => saved ?? (to.hash ? { el: to.hash } : { top: 0 }),
   routes: [
     { path: '/', component: () => import('./views/Landing.vue') },
     { path: '/login', component: () => import('./views/Login.vue') },

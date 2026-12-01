@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import BrandMark from '../components/BrandMark.vue'
 import Invoices from '../components/Invoices.vue'
 import { access, authMessage, loadAccess, logout, refreshVerification, resendVerification, sessionError, user } from '../lib/session'
 
@@ -11,12 +12,12 @@ async function act(action: () => unknown, done = '') {
 </script>
 
 <template>
-  <header class="bar">
-    <strong class="brand">Clavis</strong>
-    <span>{{ user?.email }}</span>
+  <header class="bar"><div class="wrap">
+    <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
+    <span class="who muted">{{ user?.email }}</span>
     <button class="btn" @click="act(logout)">Salir</button>
-  </header>
-  <main class="page">
+  </div></header>
+  <main class="wrap body">
     <section v-if="user && !user.emailVerified" class="notice">
       <p>Verifica tu correo con el enlace que te enviamos.</p>
       <button class="btn" @click="act(resendVerification, 'Correo enviado.')">Reenviar</button>
@@ -27,9 +28,18 @@ async function act(action: () => unknown, done = '') {
     <p v-if="sessionError" class="error" role="alert">{{ sessionError }} <button class="btn" @click="loadAccess">Reintentar</button></p>
     <p v-else-if="!access">Cargando…</p>
     <template v-else>
-      <p v-if="access.role === 'viewer'" class="notice">Estás viendo un negocio ficticio.</p>
-      <p v-else-if="access.role === 'demo'" class="notice">Cuenta de demostración.</p>
+      <p v-if="access.role === 'viewer'" class="info">Estás viendo un negocio ficticio.</p>
+      <p v-else-if="access.role === 'demo'" class="info">Cuenta de demostración.</p>
       <Invoices :key="access.bid" :bid="access.bid" :can-charge="access.role !== 'viewer'" />
     </template>
   </main>
 </template>
+
+<style scoped>
+.bar { background: var(--card); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; gap: 1rem; padding-block: 8px; }
+.who { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body { display: grid; gap: 1.25rem; padding-block: 1.75rem 4rem; }
+.body > * { min-width: 0; }
+h1 { font-size: 2rem; }
+</style>
