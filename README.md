@@ -23,6 +23,8 @@ Verification and password reset emails are not sent: their links appear in `dock
 
 Shut down with `docker compose down`. Accounts you created are lost.
 
+The landing page runs apart from the app: `npm run dev:landing`, at http://localhost:5174.
+
 ## CoDi QR charges
 
 Locally, charges go to a fake pey (`dev/fake_pey.py`) that signs webhooks like the real one. Pay a QR with:

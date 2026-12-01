@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-landing
 .firebase
 .venv
 __pycache__
@@ -8,6 +9,7 @@ __pycache__
 .env.*
 !.env.example
 !frontend/.env.development
+!frontend/landing/.env.development
 *.local
 *service-account*.json
 *.log
