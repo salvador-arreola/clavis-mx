@@ -15,8 +15,8 @@ npx firebase-tools@15.37.0 hosting:channel:deploy landing-preview --only clavis-
 npx firebase-tools@15.37.0 deploy --only hosting:clavis-mx --project clavis-mx   # live
 ```
 
-Without `VITE_APP_URL` the page shows no sign-in or sign-up links. Once the app is live, put
-`VITE_APP_URL=https://app.clavis.mx` in `frontend/landing/.env.production` and deploy the landing again.
+The sign-in and sign-up links point to `VITE_APP_URL`, set in `frontend/landing/.env.production`. If it is empty, the page
+hides them.
 
 ## One-time setup
 
