@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 REAL = "main"      # real business: charges settle to our own CLABE
 DEMO = "demo"      # judges' account
-SAMPLE = "sample"  # fictional data, read-only
+SANDBOX_PREFIX = "sandbox-"  # one isolated business per account, simulated payments only
 
 
 @dataclass(frozen=True)
@@ -25,4 +25,8 @@ def resolve(token: dict) -> Access:
             return Access(REAL, "owner")
         if email in _emails("DEMO_EMAIL"):
             return Access(DEMO, "demo")
-    return Access(SAMPLE, "viewer")
+    return Access(SANDBOX_PREFIX + token["uid"], "sandbox")
+
+
+def is_sandbox(bid: str) -> bool:
+    return bid.startswith(SANDBOX_PREFIX)

@@ -52,11 +52,11 @@ def test_bad_tokens_are_401(monkeypatch, error):
 @pytest.mark.parametrize("email,verified,bid,role", [
     ("owner@example.com", True, "main", "owner"),
     ("OWNER@example.com", True, "main", "owner"),
-    ("owner@example.com", False, "sample", "viewer"),
+    ("owner@example.com", False, "sandbox-u1", "sandbox"),
     ("jurado@example.com", True, "demo", "demo"),
-    ("jurado@example.com", False, "sample", "viewer"),
-    ("otro@example.com", True, "sample", "viewer"),
-    (None, False, "sample", "viewer"),
+    ("jurado@example.com", False, "sandbox-u1", "sandbox"),
+    ("otro@example.com", True, "sandbox-u1", "sandbox"),
+    (None, False, "sandbox-u1", "sandbox"),
 ])
 def test_access(login, email, verified, bid, role):
     claims = login(email=email, email_verified=verified)
@@ -72,7 +72,7 @@ def test_claims_not_rewritten(login):
 
 def test_stale_owner_claim_is_downgraded(login):
     login(email="ex@example.com", email_verified=True, bid="main", role="owner")
-    assert post().json() == {"bid": "sample", "role": "viewer", "changed": True}
+    assert post().json() == {"bid": "sandbox-u1", "role": "sandbox", "changed": True}
 
 
 def test_require_role_ignores_claims(login):

@@ -6,7 +6,7 @@ import QrCode from '../components/QrCode.vue'
 import { money } from '../lib/money'
 import { ApiError, api } from '../lib/session'
 
-interface Charge { concept: string; status: string; remainingCents: number; qrString: string | null }
+interface Charge { concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean }
 const token = String(useRoute().params.token)
 const charge = ref<Charge | null>(null)
 const error = ref('')
@@ -35,7 +35,9 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
     <BrandMark />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="!charge">Cargando…</p>
+    <h1 v-if="error && !charge" class="sr">Cobro</h1>
     <template v-if="charge">
+      <p v-if="charge.simulated" class="sim"><strong>Simulación.</strong> No es un cobro real: no pagues ni compartas datos.</p>
       <template v-if="charge.remainingCents === 0">
         <svg class="check" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="currentColor" /><path d="M19 33l9 9 18-19" fill="none" stroke="#fff" stroke-width="5" /></svg>
         <h1><span role="status">Pago recibido</span></h1>
@@ -45,8 +47,8 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
       <template v-else>
         <div><p class="muted">{{ charge.concept }}</p><h1 class="num">{{ money(charge.remainingCents) }}</h1></div>
         <template v-if="charge.qrString">
-          <QrCode class="qr" :value="charge.qrString" />
-          <ol>
+          <QrCode class="qr" :value="charge.qrString" :label="charge.simulated ? 'QR de simulación, no es un cobro' : undefined" />
+          <ol v-if="!charge.simulated">
             <li>Abre la app de tu banco y entra a CoDi.</li>
             <li>Escanea este código.</li>
             <li>Revisa el monto y autoriza el pago.</li>
@@ -62,5 +64,7 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
 <style scoped>
 .pay { min-height: 100dvh; max-width: 26rem; margin-inline: auto; padding: 2rem 16px; display: grid; gap: 1.25rem; align-content: center; justify-items: center; text-align: center; }
 h1 { font-size: 2.6rem; } .qr { border: 1px solid var(--line); background: #fff; }
-ol { margin: 0; padding-left: 1.5rem; text-align: left; } .check { color: var(--paid); }
+ol { margin: 0; padding-left: 1.5rem; text-align: left; } .sim { padding: .75rem 1rem; color: var(--warn); background: var(--warn-bg); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.check { color: var(--paid); }
 </style>

@@ -4,6 +4,8 @@ import os
 
 import httpx
 
+from .access import is_sandbox
+
 log = logging.getLogger(__name__)
 
 
@@ -36,6 +38,9 @@ def _request(method: str, path: str, **kwargs) -> dict:
 
 
 def create_qr(*, amount_cents: int, concept: str, expiration: int, num_ref: str, metadata: dict) -> dict:
+    # Last line of defense: a sandbox must never reach the real API.
+    if is_sandbox(metadata["bid"]):
+        raise RuntimeError("Sandbox charges cannot use pey")
     body = {
         "amount": amount_cents / 100,
         "concept": concept[:40],
