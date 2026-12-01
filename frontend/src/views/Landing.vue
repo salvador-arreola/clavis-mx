@@ -2,8 +2,9 @@
 import { ref } from 'vue'
 import BrandMark from '../components/BrandMark.vue'
 import QrCode from '../components/QrCode.vue'
-import { isLoggedIn } from '../lib/session'
 
+// Empty until the app is live: the page then shows no sign-in or sign-up links.
+const appUrl = import.meta.env.VITE_APP_URL || ''
 const paid = ref(false)
 </script>
 
@@ -11,11 +12,10 @@ const paid = ref(false)
   <div class="landing">
     <a class="skip" href="#contenido">Ir al contenido</a>
     <header class="top wrap">
-      <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
+      <a class="home" href="/" aria-label="Clavis, inicio"><BrandMark /></a>
       <nav aria-label="Principal">
         <a class="how" href="#como">Cómo funciona</a>
-        <RouterLink v-if="isLoggedIn" class="btn" to="/tablero">Ir al tablero</RouterLink>
-        <RouterLink v-else class="btn" to="/login">Entrar</RouterLink>
+        <a v-if="appUrl" class="btn" :href="`${appUrl}/login`">Entrar</a>
       </nav>
     </header>
 
@@ -25,8 +25,8 @@ const paid = ref(false)
           <h1>Cada factura trae su propio cobro.</h1>
           <p class="lead">Clavis genera un cobro CoDi por cada factura. Cuando tu cliente paga, sabes al instante qué factura se pagó, sin buscar en el estado de cuenta.</p>
           <div class="cta">
-            <RouterLink class="btn primary" to="/login?modo=registro">Crear cuenta</RouterLink>
-            <a class="btn" href="#como">Ver cómo funciona</a>
+            <a v-if="appUrl" class="btn primary" :href="`${appUrl}/login?modo=registro`">Crear cuenta</a>
+            <a class="btn" :class="{ primary: !appUrl }" href="#como">Ver cómo funciona</a>
           </div>
           <p class="muted">El dinero llega directo a tu cuenta por SPEI. Clavis nunca lo toca.</p>
         </div>
@@ -113,12 +113,15 @@ const paid = ref(false)
           <details><summary>¿Quién recibe el dinero?</summary><p>Tú. CoDi transfiere por SPEI de la cuenta de tu cliente a la tuya. Clavis no recibe ni guarda fondos.</p></details>
           <details><summary>¿Mi cliente necesita una cuenta en Clavis?</summary><p>No. Solo necesita la app de su banco con CoDi activo.</p></details>
           <details><summary>¿Clavis ya timbra CFDI?</summary><p>Todavía no. La emisión de CFDI y del complemento de pago está en desarrollo.</p></details>
-          <details><summary>¿Puedo cobrar con mi negocio hoy?</summary><p>Clavis está en etapa de demostración. Al crear tu cuenta entras a un espacio de prueba y aún no puedes emitir cobros reales.</p></details>
+          <details><summary>¿Puedo cobrar con mi negocio hoy?</summary><p v-if="appUrl">Clavis está en etapa de demostración. Al crear tu cuenta entras a un espacio de prueba y aún no puedes emitir cobros reales.</p><p v-else>Todavía no. Clavis está en desarrollo y pronto abrirá una demostración.</p></details>
         </div>
       </section>
 
       <section class="final">
-        <div class="wrap"><h2>Conoce el tablero por dentro.</h2><RouterLink class="btn" to="/login?modo=registro">Crear cuenta</RouterLink></div>
+        <div class="wrap">
+          <template v-if="appUrl"><h2>Conoce el tablero por dentro.</h2><a class="btn" :href="`${appUrl}/login?modo=registro`">Crear cuenta</a></template>
+          <h2 v-else>Muy pronto podrás probarlo.</h2>
+        </div>
       </section>
     </main>
     <footer class="wrap foot">

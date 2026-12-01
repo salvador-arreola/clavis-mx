@@ -5,7 +5,7 @@ export const router = createRouter({
   history: createWebHistory(),
   scrollBehavior: (to, _from, saved) => saved ?? (to.hash ? { el: to.hash } : { top: 0 }),
   routes: [
-    { path: '/', component: () => import('./views/Landing.vue') },
+    { path: '/', redirect: '/tablero' },
     { path: '/login', component: () => import('./views/Login.vue') },
     { path: '/tablero', component: () => import('./views/Dashboard.vue'), meta: { auth: true } },
     { path: '/pagar/:token', component: () => import('./views/Pay.vue') },
