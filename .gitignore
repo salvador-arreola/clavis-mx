@@ -10,6 +10,7 @@ __pycache__
 !.env.example
 !frontend/.env.development
 !frontend/landing/.env.development
+!frontend/landing/.env.production
 *.local
 *service-account*.json
 *.log
