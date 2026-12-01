@@ -15,5 +15,5 @@ export const auth = getAuth(app)
 auth.languageCode = 'es'
 export const useEmulators = env.DEV && env.VITE_USE_EMULATORS === 'true'
 if (useEmulators) {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099')
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
 }

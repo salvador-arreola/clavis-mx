@@ -21,6 +21,15 @@ const notice = ref('')
 const busy = ref(false)
 const form = ref({ customerName: '', concept: '', total: '' })
 const selected = computed(() => invoices.value.find((i) => i.id === selectedId.value))
+const filter = ref('all')
+const filters = [['all', 'Todas'], ['pending', 'Por cobrar'], ['partial', 'Parciales'], ['paid', 'Pagadas'], ['overpaid', 'De más']] as const
+const count = (status: string) => status === 'all' ? invoices.value.length : invoices.value.filter((i) => i.status === status).length
+const shown = computed(() => filter.value === 'all' ? invoices.value : invoices.value.filter((i) => i.status === filter.value))
+const sum = (f: (i: Invoice) => number) => invoices.value.reduce((total, i) => total + f(i), 0)
+const due = computed(() => sum((i) => Math.max(0, i.totalCents - i.paidCents)))
+const received = computed(() => sum((i) => i.paidCents))
+const excess = computed(() => sum((i) => Math.max(0, i.paidCents - i.totalCents)))
+const hasLiveQr = computed(() => (selected.value?.activeCharge?.expiresAt.toMillis() ?? 0) > Date.now() + 5 * 60_000)
 const payUrl = computed(() => selected.value ? `${location.origin}/pagar/${selected.value.payToken}` : '')
 
 onUnmounted(onSnapshot(
@@ -74,43 +83,93 @@ const copy = () => run(async () => {
 </script>
 
 <template>
-  <form v-if="canCharge" class="row" @submit.prevent="create">
-    <label>Cliente <input v-model="form.customerName" required maxlength="120" /></label>
-    <label>Concepto <input v-model="form.concept" required maxlength="40" /></label>
-    <label>Monto (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" /></label>
-    <button class="btn primary" :disabled="busy">Crear factura y cobrar</button>
+  <dl v-if="loaded && invoices.length" class="totals">
+    <div><dt>Por cobrar</dt><dd class="num">{{ money(due) }}</dd></div>
+    <div><dt>Recibido</dt><dd class="num">{{ money(received) }}</dd></div>
+    <div v-if="excess"><dt>Pagado de más</dt><dd class="num error">{{ money(excess) }}</dd></div>
+  </dl>
+  <p v-if="invoices.length === 100" class="muted">Los totales consideran las últimas 100 facturas.</p>
+
+  <form v-if="canCharge" class="new" @submit.prevent="create">
+    <label>Cliente <input v-model="form.customerName" required maxlength="120" autocomplete="off" /></label>
+    <label>Concepto <input v-model="form.concept" required maxlength="40" autocomplete="off" /></label>
+    <label>Monto (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
+    <button class="btn primary" :disabled="busy">{{ busy ? 'Procesando…' : 'Crear factura y cobrar' }}</button>
   </form>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
-
-  <section v-if="selected" class="panel">
-    <h2>Factura {{ selected.folio }} · {{ statusLabel[selected.status] }}</h2>
-    <p>{{ selected.customerName }} · {{ money(selected.paidCents) }} de {{ money(selected.totalCents) }}</p>
-    <template v-if="selected.activeCharge">
-      <QrCode :value="selected.activeCharge.qrString" />
-      <p>Cobro de {{ money(selected.activeCharge.amountCents) }} · QR <code>{{ selected.activeCharge.id }}</code></p>
-    </template>
-    <p v-if="canCharge" class="actions">
-      <button v-if="selected.paidCents < selected.totalCents" class="btn" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
-      <button class="btn" :disabled="busy" @click="check(selected.id)">Revisar pago</button>
-      <button class="btn" :disabled="busy" @click="copy">Copiar enlace de pago</button>
-      <a class="btn" :href="payUrl" target="_blank" rel="noopener">Abrir pantalla de pago</a>
-    </p>
-  </section>
-
   <p v-if="!loaded && !error">Cargando…</p>
-  <p v-else-if="loaded && !invoices.length">Aún no hay facturas.</p>
-  <div v-else-if="invoices.length" class="scroll">
-    <table>
-      <thead><tr><th>Folio</th><th>Cliente</th><th>Concepto</th><th>Total</th><th>Pagado</th><th>Estado</th></tr></thead>
-      <tbody>
-        <tr v-for="i in invoices" :key="i.id">
-          <td><button class="link" @click="selectedId = i.id">{{ i.folio }}</button></td>
-          <td>{{ i.customerName }}</td><td>{{ i.concept }}</td>
-          <td>{{ money(i.totalCents) }}</td><td>{{ money(i.paidCents) }}</td>
-          <td><span class="tag" :class="i.status">{{ statusLabel[i.status] }}</span></td>
-        </tr>
-      </tbody>
-    </table>
+
+  <div class="work" :class="{ open: selected }">
+    <section v-if="selected" class="panel" aria-label="Detalle de la factura">
+      <h2>Factura {{ selected.folio }} · <span role="status">{{ statusLabel[selected.status] }}</span></h2>
+      <p>{{ selected.customerName }}<br><span class="muted">{{ selected.concept }}</span></p>
+      <p><strong class="num">{{ money(selected.paidCents) }}</strong> de <span class="num">{{ money(selected.totalCents) }}</span></p>
+      <template v-if="selected.activeCharge">
+        <QrCode class="qr" :value="selected.activeCharge.qrString" />
+        <p class="muted">Cobro de {{ money(selected.activeCharge.amountCents) }} · QR <code>{{ selected.activeCharge.id }}</code></p>
+      </template>
+      <div v-if="canCharge" class="actions">
+        <button v-if="selected.paidCents < selected.totalCents && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
+        <button class="btn" :disabled="busy" @click="check(selected.id)">Revisar pago</button>
+        <button class="btn" :disabled="busy" @click="copy">Copiar enlace de pago</button>
+        <a class="btn" :href="payUrl" target="_blank" rel="noopener">Abrir pantalla de pago</a>
+        <button class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
+      </div>
+      <button v-else class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
+    </section>
+
+    <section v-if="loaded" class="list" aria-label="Facturas">
+      <div v-if="!invoices.length" class="empty">
+        <h2>Aún no hay facturas.</h2>
+        <p v-if="canCharge" class="muted">Crea la primera con el formulario y aparecerá aquí con su QR.</p>
+      </div>
+      <template v-else>
+        <div class="filters" role="group" aria-label="Filtrar por estado">
+          <button v-for="[key, text] in filters" :key="key" type="button" :aria-pressed="filter === key" @click="filter = key">{{ text }} <span class="num">{{ count(key) }}</span></button>
+        </div>
+        <p v-if="!shown.length" class="empty">Ninguna factura con este estado.</p>
+        <table v-else>
+          <thead><tr><th scope="col">Folio</th><th scope="col">Cliente</th><th scope="col" class="amt">Total</th><th scope="col" class="amt">Pagado</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+            <tr v-for="i in shown" :key="i.id" :class="{ on: i.id === selectedId }">
+              <td class="fol"><button class="link num" :aria-label="`Ver factura ${i.folio}`" @click="selectedId = i.id">{{ i.folio }}</button></td>
+              <td class="who">{{ i.customerName }}<br><span class="muted">{{ i.concept }}</span></td>
+              <td class="amt num">{{ money(i.totalCents) }}</td>
+              <td class="amt num paidcol">{{ money(i.paidCents) }}</td>
+              <td class="st"><span class="tag" :class="i.status">{{ statusLabel[i.status] }}</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+    </section>
   </div>
 </template>
+
+<style scoped>
+.totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 0; }
+.totals dt { color: var(--muted); } .totals dd { margin: 0; font-size: 1.6rem; font-weight: 600; }
+.new { display: grid; gap: 1rem; padding: 1.25rem; background: var(--wash); }
+.work { display: grid; gap: 1.25rem; align-items: start; } .work > * { min-width: 0; }
+.panel { display: grid; gap: 1rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); }
+.panel h2 { font-size: 1.3rem; } .qr { justify-self: center; border: 1px solid var(--line); }
+.actions { display: grid; gap: .5rem; }
+.list { background: var(--card); border: 1px solid var(--line); }
+.empty { padding: 2.5rem 1.25rem; display: grid; gap: .5rem; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }
+.filters button { min-height: 44px; padding: 0 .75rem; font: 500 .95rem var(--sans); color: var(--muted); background: none; border: 0; border-radius: 4px; cursor: pointer; }
+.filters button:hover { background: var(--bg); }
+.filters [aria-pressed='true'] { color: var(--navy); background: var(--wash); font-weight: 600; }
+table { width: 100%; border-collapse: collapse; } thead { display: none; }
+tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 1rem; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
+tbody tr:last-child { border-bottom: 0; } tr.on { background: var(--bg); }
+.fol { grid-row: 1 / 3; } .fol .link { min-width: 44px; text-align: left; } .who { grid-row: 1 / 3; } .amt { text-align: right; } .paidcol { display: none; } .st { grid-column: 3; text-align: right; }
+td, th { padding: 0; }
+@media (min-width: 760px) {
+  .new { grid-template-columns: 1fr 1fr 10rem auto; align-items: end; }
+  thead { display: table-header-group; } tr { display: table-row; }
+  td, th { padding: .6rem 1rem; text-align: left; border-bottom: 1px solid var(--line); } th { font-size: .9rem; color: var(--muted); font-weight: 500; }
+  .amt { text-align: right; } .paidcol { display: table-cell; } .st { text-align: left; }
+}
+@media (min-width: 1000px) { .work.open { grid-template-columns: minmax(0, 1fr) 340px; } .work.open .panel { grid-column: 2; grid-row: 1; } .work.open .list { grid-column: 1; grid-row: 1; } }
+</style>
