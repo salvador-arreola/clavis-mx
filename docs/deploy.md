@@ -73,6 +73,10 @@ In the Firebase console:
 - Authentication: enable Email/Password and Google; add `clavis.mx` and `app.clavis.mx` as authorized domains.
 - Hosting: add `app.clavis.mx` as a custom domain of the `app-clavis-mx` site. Create its records in Cloudflare as **DNS only** (grey cloud), so the
   certificate can be issued and no bot challenge blocks pey's webhooks.
+- Google sign-in on our domain: in Google Cloud, APIs & Services, Credentials, add to the OAuth web client the origin
+  `https://app.clavis.mx` and the redirect URI `https://app.clavis.mx/__/auth/handler`. Do this **before** building with
+  `VITE_FIREBASE_AUTH_DOMAIN=app.clavis.mx`, or Google sign-in fails with `redirect_uri_mismatch`. Keep the
+  `firebaseapp.com` entries for rollback.
 - Project settings: copy the web app config into `frontend/.env.production` (git-ignored; see `frontend/.env.example`).
 
 ## 1. API, without traffic
@@ -125,6 +129,13 @@ npx firebase-tools@15.37.0 deploy --only hosting:app-clavis-mx --project $PROJEC
 ```
 
 Publishing the rules replaces the current ones. Save a copy from the Firebase console first.
+
+To try the app before going live, deploy it to a preview channel. It uses the production services, and the CLI adds the
+preview domain to the authorized domains of Firebase Auth; remove it when the channel expires.
+
+```sh
+npx firebase-tools@15.37.0 hosting:channel:deploy app-preview --only app-clavis-mx --expires 2d --project $PROJECT
+```
 
 ## 3. Verify
 
