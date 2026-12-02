@@ -1,4 +1,4 @@
-"""Local stand-in for the parts of the pey API we use. No real money, no network."""
+"""Local stand-in for the parts of the pey API we use, plus Resend's send endpoint. No real money or email."""
 import json
 import os
 import secrets
@@ -11,6 +11,7 @@ from standardwebhooks.webhooks import Webhook
 
 app = FastAPI()
 qrs: dict[str, dict] = {}
+emails: list[dict] = []
 
 
 @app.post("/codi/qr", status_code=201)
@@ -53,3 +54,17 @@ def simulate(qr_id: str, amount: float | None = None, webhook: bool = True):
         "webhook-signature": Webhook(os.environ["PEY_WEBHOOK_SECRET"]).sign(msg, sent, payload)}
     res = httpx.post(os.environ["WEBHOOK_URL"], content=payload, headers=headers, timeout=30)
     return {"transactionId": tx, "webhook": res.status_code, "body": res.text}
+
+
+@app.post("/emails")
+def send_email(body: dict = Body()):
+    """Resend stand-in: keeps messages in memory. GET /emails lists them, newest first."""
+    message = {"id": "msg_" + secrets.token_hex(6), "to": body.get("to"), "subject": body.get("subject"),
+               "html": body.get("html"), "attachments": [a.get("filename") for a in body.get("attachments") or []]}
+    emails.insert(0, message)
+    return {"id": message["id"]}
+
+
+@app.get("/emails")
+def list_emails():
+    return emails

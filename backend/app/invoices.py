@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cfdi, facturapi, pey, store
+from . import cfdi, facturapi, notify, pey, store
 from .access import Access
 from .auth import require_role
 
@@ -20,6 +20,7 @@ in_sandbox = require_role("sandbox")
 TAX_SYSTEMS = ("601", "603", "605", "606", "607", "608", "610", "611", "612", "614", "615", "616", "620",
                "621", "622", "623", "624", "625", "626")
 Use = Literal["G01", "G03", "I04", "I08", "S01"]
+EMAIL = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 class Customer(BaseModel):
@@ -29,7 +30,7 @@ class Customer(BaseModel):
     taxSystem: Literal[TAX_SYSTEMS]  # type: ignore[valid-type]
     zip: str = Field(pattern=r"^[0-9]{5}$")
     use: Use
-    email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    email: str | None = Field(default=None, max_length=254, pattern=EMAIL)
 
 
 class NewInvoice(BaseModel):
@@ -37,6 +38,11 @@ class NewInvoice(BaseModel):
     customer: Customer
     concept: str = Field(min_length=1, max_length=40)
     totalCents: int = Field(strict=True, ge=1, le=100_000_000)
+
+
+class Resend(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    email: str | None = Field(default=None, max_length=254, pattern=EMAIL)  # new address, or keep the one on file
 
 
 class Refund(BaseModel):
@@ -87,6 +93,10 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
         raise HTTPException(422, "La cuenta demo permite cobros de hasta $1.00")
     customer = body.customer.model_dump(exclude_none=True)
     try:
+        notify.check_recipient(access.role, access.email, customer.get("email"))
+    except notify.NotAllowed as e:
+        raise HTTPException(422, str(e))
+    try:
         store.check_quota(access.bid)
         invoice_id = store.new_invoice_id(access.bid)
         # Stamp first: an invoice the SAT rejects is never saved or charged.
@@ -96,7 +106,8 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
         raise HTTPException(429, "Tu espacio de prueba llegó a su límite de facturas")
     except facturapi.FacturapiError as e:
         raise _cfdi_failure(e)
-    return {"id": invoice_id}
+    mail = notify.invoice(access.bid, invoice_id) if customer.get("email") else None
+    return {"id": invoice_id, "mail": mail and mail["status"]}
 
 
 @router.post("/invoices/{invoice_id}/qr")
@@ -175,6 +186,35 @@ def cancel(invoice_id: str, body: Cancellation, access: Access = Depends(can_inv
         if e.rejected and e.message:
             raise HTTPException(422, f"El SAT o el PAC rechazaron la cancelación: {e.message}")
         raise _cfdi_failure(e)
+
+
+@router.post("/invoices/{invoice_id}/email")
+def email_invoice(invoice_id: str, body: Resend, access: Access = Depends(can_invoice)):
+    """Send the invoice again, optionally to a new address."""
+    try:
+        invoice = store.get_invoice(access.bid, invoice_id)
+        email = body.email or (invoice.get("customer") or {}).get("email")
+        if not email:
+            raise HTTPException(422, "Escribe el correo del cliente")
+        notify.check_recipient(access.role, access.email, email)
+        if invoice.get("cancel"):
+            raise HTTPException(409, "La factura está cancelada")
+        if (invoice.get("cfdi") or {}).get("status") != "valid":
+            raise HTTPException(409, "La factura aún no está timbrada")
+        if body.email:
+            store.set_customer_email(access.bid, invoice_id, body.email)
+        mail = notify.invoice(access.bid, invoice_id)
+    except store.NotFound:
+        raise HTTPException(404, "Factura no encontrada")
+    except notify.NotAllowed as e:
+        raise HTTPException(422, str(e))
+    except store.QuotaExceeded:
+        raise HTTPException(429, f"Esta factura ya se envió {notify.MAX_SENDS} veces")
+    if not mail:
+        raise HTTPException(409, "No hay nada que enviar para esta factura")
+    if mail["status"] != "sent":
+        raise HTTPException(503, mail["error"])
+    return {"mail": mail}
 
 
 @router.post("/payments/{payment_id}/refund")

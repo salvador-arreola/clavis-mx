@@ -281,6 +281,39 @@ def register_refund(bid: str, payment_id: str, tracking_key: str) -> dict:
     return run(client.transaction())
 
 
+# Email bookkeeping.
+
+def count_mail(bid: str, invoice_id: str, limit: int) -> int:
+    """Number this send (1, 2, ...) for its idempotency key, refusing past `limit`."""
+    client = db()
+    ref = _invoice(bid, invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        count = (ref.get(transaction=tx).to_dict() or {}).get("mailCount", 0) + 1
+        if count > limit:
+            raise QuotaExceeded
+        tx.update(ref, {"mailCount": count})
+        return count
+
+    return run(client.transaction())
+
+
+def set_mail(bid: str, invoice_id: str, mail: dict) -> None:
+    _invoice(bid, invoice_id).update({"mail": mail})
+
+
+def set_payment_mail(bid: str, payment_id: str, mail: dict) -> None:
+    _business(bid).collection("payments").document(payment_id).update({"mail": mail})
+
+
+def set_customer_email(bid: str, invoice_id: str, email: str) -> None:
+    ref = _invoice(bid, invoice_id)
+    if not ref.get().exists:
+        raise NotFound
+    ref.update({"customer.email": email})
+
+
 # CFDI bookkeeping. Facturapi calls happen outside these transactions.
 
 def set_cfdi(bid: str, invoice_id: str, cfdi: dict) -> None:

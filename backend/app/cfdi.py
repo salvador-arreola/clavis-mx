@@ -6,7 +6,7 @@ carries a key derived from our ids, so a retry finds the document instead of sta
 import logging
 from datetime import timedelta, timezone
 
-from . import facturapi, store
+from . import facturapi, notify, store
 from .facturapi import FacturapiError
 
 log = logging.getLogger(__name__)
@@ -29,8 +29,7 @@ def stamp_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total
     key = f"{bid}:{invoice_id}:I"
     fiscal = {
         "legal_name": customer["legalName"], "tax_id": customer["taxId"], "tax_system": customer["taxSystem"],
-        "address": {"zip": customer["zip"]},
-        **({"email": customer["email"]} if customer.get("email") else {}),
+        "address": {"zip": customer["zip"]},  # no email: Clavis sends its own, with the payment link
     }
     return _issue(key, lambda: facturapi.create_invoice(
         customer=fiscal, use=customer["use"], concept=concept, total_cents=total_cents, key=key))
@@ -62,6 +61,7 @@ def issue_payment_complements(bid: str, invoice_id: str) -> None:
             store.set_rep(bid, payment_id, rep)
             if rep["status"] != "valid":
                 break  # pending at the SAT: the next installment waits for it
+            notify.receipt(bid, invoice_id, payment_id)
     except Exception:
         log.exception("Payment complements for %s stopped", invoice_id)
     finally:

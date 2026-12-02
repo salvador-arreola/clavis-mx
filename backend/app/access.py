@@ -11,6 +11,7 @@ SANDBOX_PREFIX = "sandbox-"  # one isolated business per account, simulated paym
 class Access:
     bid: str
     role: str
+    email: str | None = None  # verified email of the person signed in
 
 
 def _emails(name: str) -> set[str]:
@@ -20,12 +21,12 @@ def _emails(name: str) -> set[str]:
 def resolve(token: dict) -> Access:
     email = (token.get("email") or "").lower()
     # Without verification, anyone could sign up with someone else's email.
-    if email and token.get("email_verified") is True:
-        if email in _emails("OWNER_EMAILS"):
-            return Access(REAL, "owner")
-        if email in _emails("DEMO_EMAIL"):
-            return Access(DEMO, "demo")
-    return Access(SANDBOX_PREFIX + token["uid"], "sandbox")
+    verified = email if email and token.get("email_verified") is True else None
+    if verified in _emails("OWNER_EMAILS"):
+        return Access(REAL, "owner", verified)
+    if verified in _emails("DEMO_EMAIL"):
+        return Access(DEMO, "demo", verified)
+    return Access(SANDBOX_PREFIX + token["uid"], "sandbox", verified)
 
 
 def is_sandbox(bid: str) -> bool:

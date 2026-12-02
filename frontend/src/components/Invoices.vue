@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore'
-import FiscalDetail, { type Cfdi } from './FiscalDetail.vue'
+import FiscalDetail, { type Cfdi, type Mail } from './FiscalDetail.vue'
 import QrCode from './QrCode.vue'
 import { db } from '../lib/db'
 import { money, parseCents, statusLabel } from '../lib/money'
@@ -12,6 +12,7 @@ interface Invoice {
   totalCents: number; paidCents: number; payToken: string
   activeCharge: { id: string; qrString: string; amountCents: number; expiresAt: Timestamp } | null
   cfdi?: Cfdi | null; cancel?: { status: string } | null; refundDueCents?: number
+  customer?: { email?: string }; mail?: Mail | null
 }
 
 // SAT catalogs, trimmed to what a small business invoicing services uses.
@@ -34,7 +35,8 @@ const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', 
 // SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
 const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
-const props = defineProps<{ bid: string; simulated: boolean }>()
+// ownEmail: null for the owner (writes to anyone); otherwise the only address this account can email.
+const props = defineProps<{ bid: string; simulated: boolean; ownEmail: string | null }>()
 const invoices = ref<Invoice[]>([])
 const loaded = ref(false)
 const selectedId = ref('')
@@ -90,13 +92,15 @@ const create = () => run(async () => {
   const totalCents = parseCents(form.value.total)
   if (totalCents === null) throw new Error('Escribe un monto válido, por ejemplo 150.00')
   const { legalName, taxId, taxSystem, zip, use, email, concept } = form.value
-  const { id } = await post<{ id: string }>('/invoices', {
+  const { id, mail } = await post<{ id: string; mail: string | null }>('/invoices', {
     customer: { legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use, ...(email.trim() ? { email } : {}) },
     concept, totalCents,
   })
   form.value = emptyForm()
   selectedId.value = id
   await post(`/invoices/${id}/qr`)
+  if (mail === 'sent') notice.value = `Factura enviada a ${email.trim()}.`
+  else if (mail) notice.value = 'La factura se creó, pero el correo no se pudo enviar. Puedes reenviarlo desde el detalle.'
 })
 
 const check = (id: string) => run(async () => {
@@ -126,7 +130,7 @@ const copy = () => run(async () => {
 
   <form class="new" @submit.prevent="create">
     <fieldset>
-      <legend>Cliente <button class="link" type="button" @click="Object.assign(form, testCustomer)">Usar cliente de prueba del SAT</button></legend>
+      <legend>Cliente <button class="link" type="button" @click="Object.assign(form, testCustomer, ownEmail ? { email: ownEmail } : {})">Usar cliente de prueba del SAT</button></legend>
       <label class="wide">Razón social <input v-model="form.legalName" required maxlength="254" autocomplete="off" placeholder="Sin «S.A. de C.V.»" /></label>
       <label>RFC <input v-model="form.taxId" required maxlength="13" autocomplete="off" class="num caps" pattern="[A-Za-zÑñ&]{3,4}[0-9]{6}[A-Za-z0-9]{3}" title="12 o 13 caracteres, por ejemplo EKU9003173C9" /></label>
       <label>Código postal fiscal <input v-model="form.zip" required inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="off" class="num" /></label>
@@ -136,7 +140,9 @@ const copy = () => run(async () => {
       <label>Uso del CFDI
         <select v-model="form.use" required><option v-for="[code, text] in uses" :key="code" :value="code">{{ code }} · {{ text }}</option></select>
       </label>
-      <label>Correo (opcional) <input v-model="form.email" type="email" maxlength="254" autocomplete="off" /></label>
+      <label>Correo (opcional) <input v-model="form.email" type="email" maxlength="254" autocomplete="off" :aria-describedby="ownEmail !== null ? 'mail-rule' : undefined" />
+        <small v-if="ownEmail !== null" id="mail-rule" class="muted">En esta cuenta solo puede ser tu propio correo{{ ownEmail ? ` (${ownEmail})` : '' }}.</small>
+      </label>
     </fieldset>
     <fieldset>
       <legend>Venta</legend>
@@ -175,7 +181,7 @@ const copy = () => run(async () => {
         <a class="btn" :href="payUrl" target="_blank" rel="noopener">Abrir pantalla de pago</a>
         <button class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
       </div>
-      <FiscalDetail :bid="bid" :invoice="selected" />
+      <FiscalDetail :bid="bid" :invoice="selected" :own-email="ownEmail" />
     </section>
 
     <section v-if="loaded" class="list" aria-label="Facturas">

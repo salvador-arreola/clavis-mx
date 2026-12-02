@@ -12,6 +12,12 @@ x-env: &env
   PEY_BANK_ACCOUNT_ID: ${PEY_BANK_ACCOUNT_ID:-}
   # Facturapi test key (sk_test_...). Set it in the root .env file; without it invoices cannot be stamped.
   FACTURAPI_KEY: ${FACTURAPI_KEY:-}
+  # Emails go to the fake Resend in the pey container (GET http://localhost:9000/emails lists them).
+  # Override both in the root .env to send real ones.
+  RESEND_BASE_URL: ${RESEND_BASE_URL:-http://pey:9000}
+  RESEND_API_KEY: ${RESEND_API_KEY:-local-key}
+  MAIL_FROM: ${MAIL_FROM:-Clavis <facturas@clavis.mx>}
+  APP_URL: ${APP_URL:-http://localhost:5173}
 
 services:
   emulators:
