@@ -10,5 +10,5 @@ export function parseCents(text: string): number | null {
 }
 
 export const statusLabel: Record<string, string> = {
-  pending: 'Por cobrar', partial: 'Pago parcial', paid: 'Pagada', overpaid: 'Pagada de más',
+  pending: 'Por cobrar', partial: 'Pago parcial', paid: 'Pagada', overpaid: 'Pagada de más', canceled: 'Cancelada',
 }

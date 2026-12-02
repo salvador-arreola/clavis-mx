@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 from standardwebhooks.webhooks import Webhook, WebhookVerificationError
 
-from . import store
+from . import cfdi, store
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -17,6 +17,10 @@ ID = r"^[A-Za-z0-9_-]{1,128}$"
 class Metadata(BaseModel):
     trackingKey: str | None = None
     externalMetadata: dict | None = None
+    # The payer's account, when pey sends it.
+    clabe: str | None = None
+    bankCode: int | str | None = None
+    accountType: int | str | None = None
 
 
 class QrPayment(BaseModel):
@@ -53,12 +57,15 @@ def pey_webhook(event: dict = Depends(verified_event)):
     except ValidationError:
         log.error("Signed event with an unexpected shape")
         raise HTTPException(422, "Unexpected payload")
-    result = store.record_payment(
+    outcome = store.record_payment(
         transaction_id=payment.transactionId, qr_id=payment.codiQrId,
         amount_cents=store.to_cents(payment.amount), date_paid=payment.datePaid,
         tracking_key=payment.metadata.trackingKey, metadata=payment.metadata.externalMetadata,
-        source="webhook",
+        source="webhook", payer=payment.metadata.model_dump(include={"clabe", "bankCode", "accountType"}),
     )
-    if result == "unmatched":
+    if outcome.result == "unmatched":
         log.error("Payment %s does not match any invoice", payment.transactionId)
-    return {"result": result}
+    else:
+        # The payment is safe in Firestore; a complement that fails stays visible and can be retried.
+        cfdi.issue_payment_complements(outcome.bid, outcome.invoice_id)
+    return {"result": outcome.result}

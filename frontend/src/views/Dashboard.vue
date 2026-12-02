@@ -30,6 +30,7 @@ async function act(action: () => unknown, done = '') {
     <template v-else>
       <p v-if="access.role === 'sandbox'" class="info"><strong>Espacio de prueba.</strong> Los pagos son simulados: no se mueve dinero y ningún banco puede leer estos QR.</p>
       <p v-else-if="access.role === 'demo'" class="info">Cuenta de demostración.</p>
+      <p class="info">Las facturas y los complementos de pago se timbran en el <strong>modo de pruebas</strong> del PAC: tienen UUID, XML y PDF, pero no tienen validez fiscal.</p>
       <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'" />
     </template>
   </main>

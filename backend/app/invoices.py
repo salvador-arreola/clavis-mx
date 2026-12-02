@@ -2,10 +2,10 @@ import logging
 import secrets
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import pey, store
+from . import cfdi, facturapi, pey, store
 from .access import Access
 from .auth import require_role
 
@@ -16,11 +16,37 @@ can_invoice = require_role("owner", "demo", "sandbox")
 in_sandbox = require_role("sandbox")
 
 
+# SAT catalogs, trimmed to what a small business invoicing services uses.
+TAX_SYSTEMS = ("601", "603", "605", "606", "607", "608", "610", "611", "612", "614", "615", "616", "620",
+               "621", "622", "623", "624", "625", "626")
+Use = Literal["G01", "G03", "I04", "I08", "S01"]
+
+
+class Customer(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    legalName: str = Field(min_length=1, max_length=254)
+    taxId: str = Field(pattern=r"^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$")
+    taxSystem: Literal[TAX_SYSTEMS]  # type: ignore[valid-type]
+    zip: str = Field(pattern=r"^[0-9]{5}$")
+    use: Use
+    email: str | None = Field(default=None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class NewInvoice(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    customerName: str = Field(min_length=1, max_length=120)
+    customer: Customer
     concept: str = Field(min_length=1, max_length=40)
     totalCents: int = Field(strict=True, ge=1, le=100_000_000)
+
+
+class Cancellation(BaseModel):
+    motive: Literal["02", "03"]  # errors without a replacement; the sale did not happen
+
+
+def _cfdi_failure(error: facturapi.FacturapiError) -> HTTPException:
+    if error.rejected and error.message:
+        return HTTPException(422, f"El SAT o el PAC rechazaron la factura: {error.message}")
+    return HTTPException(502, "No pudimos comunicarnos con el servicio de facturación. Intenta en un momento.")
 
 
 def _pey_failure(error: pey.PeyError) -> HTTPException:
@@ -30,7 +56,7 @@ def _pey_failure(error: pey.PeyError) -> HTTPException:
 
 
 class Simulation(BaseModel):
-    kind: Literal["full", "partial", "again"] = "full"
+    kind: Literal["full", "partial", "again", "late"] = "full"
 
 
 def _simulated_qr() -> dict:
@@ -43,10 +69,18 @@ def _simulated_qr() -> dict:
 def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
     if access.role == "demo" and body.totalCents > store.DEMO_MAX_CENTS:
         raise HTTPException(422, "La cuenta demo permite cobros de hasta $1.00")
+    customer = body.customer.model_dump(exclude_none=True)
     try:
-        return {"id": store.create_invoice(access.bid, body.customerName, body.concept, body.totalCents)}
+        store.check_quota(access.bid)
+        invoice_id = store.new_invoice_id(access.bid)
+        # Stamp first: an invoice the SAT rejects is never saved or charged.
+        stamped = cfdi.stamp_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents)
+        store.create_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, stamped)
     except store.QuotaExceeded:
         raise HTTPException(429, "Tu espacio de prueba llegó a su límite de facturas")
+    except facturapi.FacturapiError as e:
+        raise _cfdi_failure(e)
+    return {"id": invoice_id}
 
 
 @router.post("/invoices/{invoice_id}/qr")
@@ -93,21 +127,85 @@ def sync(invoice_id: str, access: Access = Depends(can_charge)):
                 recorded += store.record_payment(
                     transaction_id=tx["id"], qr_id=qr_id, amount_cents=store.to_cents(tx["amount"]),
                     date_paid=tx.get("datePaid"), tracking_key=meta.get("trackingKey"),
-                    metadata=meta.get("externalMetadata"), source="sync",
-                ) == "recorded"
+                    metadata=meta.get("externalMetadata"), source="sync", payer=meta,
+                ).result == "recorded"
     except pey.PeyError as e:
         raise _pey_failure(e)
+    cfdi.issue_payment_complements(access.bid, invoice_id)
     return {"recorded": recorded}
 
 
 @router.post("/invoices/{invoice_id}/simulate-payment")
 def simulate_payment(invoice_id: str, body: Simulation, access: Access = Depends(in_sandbox)):
     try:
-        return {"result": store.simulate_payment(access.bid, invoice_id, body.kind)}
+        outcome = store.simulate_payment(access.bid, invoice_id, body.kind)
     except store.NotFound:
         raise HTTPException(404, "Factura no encontrada")
     except store.Conflict as e:
         raise HTTPException(409, str(e))
+    cfdi.issue_payment_complements(access.bid, invoice_id)
+    return {"result": outcome.result}
+
+
+@router.post("/invoices/{invoice_id}/cancel")
+def cancel(invoice_id: str, body: Cancellation, access: Access = Depends(can_invoice)):
+    try:
+        return {"cancel": cfdi.cancel(access.bid, invoice_id, body.motive)}
+    except store.NotFound:
+        raise HTTPException(404, "Factura no encontrada")
+    except store.Conflict as e:
+        raise HTTPException(409, str(e))
+    except facturapi.FacturapiError as e:
+        if e.rejected and e.message:
+            raise HTTPException(422, f"El SAT o el PAC rechazaron la cancelación: {e.message}")
+        raise _cfdi_failure(e)
+
+
+@router.post("/invoices/{invoice_id}/cfdi/refresh")
+def refresh_cfdi(invoice_id: str, access: Access = Depends(can_invoice)):
+    """Check stamping, cancellation and payment complements that were left open at the SAT."""
+    try:
+        cfdi.refresh(access.bid, invoice_id)
+    except store.NotFound:
+        raise HTTPException(404, "Factura no encontrada")
+    except facturapi.FacturapiError as e:
+        raise _cfdi_failure(e)
+    return {"ok": True}
+
+
+def _file(doc: dict | None, fmt: str, name: str) -> Response:
+    if not doc or not doc.get("id") or doc.get("status") not in ("valid", "canceled"):
+        raise HTTPException(404, "El documento aún no está timbrado")
+    try:
+        content = facturapi.download(doc["id"], fmt)
+    except facturapi.FacturapiError as e:
+        raise _cfdi_failure(e)
+    media = "application/pdf" if fmt == "pdf" else "application/xml"
+    return Response(content, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{name}.{fmt}"', "Cache-Control": "private, no-store"})
+
+
+def _name(doc: dict, fallback: str) -> str:
+    series, folio = doc.get("series"), doc.get("folio")
+    return f"{series}-{folio}" if series and folio else fallback
+
+
+@router.get("/invoices/{invoice_id}/cfdi.{fmt}")
+def invoice_file(invoice_id: str, fmt: Literal["xml", "pdf"], access: Access = Depends(can_invoice)):
+    try:
+        doc = store.get_invoice(access.bid, invoice_id).get("cfdi")
+    except store.NotFound:
+        raise HTTPException(404, "Factura no encontrada")
+    return _file(doc, fmt, _name(doc or {}, "factura"))
+
+
+@router.get("/payments/{payment_id}/rep.{fmt}")
+def payment_file(payment_id: str, fmt: Literal["xml", "pdf"], access: Access = Depends(can_invoice)):
+    try:
+        doc = store.get_payment(access.bid, payment_id).get("rep")
+    except store.NotFound:
+        raise HTTPException(404, "Pago no encontrado")
+    return _file(doc, fmt, _name(doc or {}, "complemento-de-pago"))
 
 
 @router.get("/public/pay/{token}")

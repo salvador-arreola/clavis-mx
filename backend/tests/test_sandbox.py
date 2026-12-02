@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 
 from app import pey, store
-from test_qr import api, event, inv, new, project, pytestmark, send  # noqa: F401
+from test_qr import api, body, event, inv, new, project, pytestmark, send  # noqa: F401
 
 
 @pytest.fixture
@@ -128,8 +128,7 @@ def test_pey_client_refuses_sandboxes():
 def test_invoice_limit(box, monkeypatch):
     monkeypatch.setattr(store, "SANDBOX_MAX_INVOICES", 1)
     new(box)
-    body = {"customerName": "A", "concept": "B", "totalCents": 100}
-    assert box.post("/api/invoices", json=body).status_code == 429
+    assert box.post("/api/invoices", json=body()).status_code == 429
 
 
 def test_public_page_says_it_is_simulated(box):

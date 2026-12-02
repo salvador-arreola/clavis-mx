@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { collection, limit, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore'
+import FiscalDetail, { type Cfdi } from './FiscalDetail.vue'
 import QrCode from './QrCode.vue'
 import { db } from '../lib/db'
 import { money, parseCents, statusLabel } from '../lib/money'
@@ -10,7 +11,28 @@ interface Invoice {
   id: string; folio: number; customerName: string; concept: string; status: string
   totalCents: number; paidCents: number; payToken: string
   activeCharge: { id: string; qrString: string; amountCents: number; expiresAt: Timestamp } | null
+  cfdi?: Cfdi | null; cancel?: { status: string } | null; refundDueCents?: number
 }
+
+// SAT catalogs, trimmed to what a small business invoicing services uses.
+const taxSystems = [
+  ['601', 'General de Ley Personas Morales'], ['603', 'Personas Morales con Fines no Lucrativos'],
+  ['605', 'Sueldos y Salarios'], ['606', 'Arrendamiento'], ['607', 'Enajenación o Adquisición de Bienes'],
+  ['608', 'Demás ingresos'], ['610', 'Residentes en el Extranjero'], ['611', 'Dividendos'],
+  ['612', 'Personas Físicas con Actividades Empresariales y Profesionales'], ['614', 'Ingresos por intereses'],
+  ['615', 'Obtención de premios'], ['616', 'Sin obligaciones fiscales'], ['620', 'Sociedades Cooperativas de Producción'],
+  ['621', 'Incorporación Fiscal'], ['622', 'Actividades Agrícolas, Ganaderas, Silvícolas y Pesqueras'],
+  ['623', 'Opcional para Grupos de Sociedades'], ['624', 'Coordinados'],
+  ['625', 'Actividades Empresariales con ingresos a través de Plataformas Tecnológicas'],
+  ['626', 'Régimen Simplificado de Confianza'],
+] as const
+const uses = [
+  ['G03', 'Gastos en general'], ['G01', 'Adquisición de mercancías'], ['I04', 'Equipo de cómputo y accesorios'],
+  ['I08', 'Otra maquinaria y equipo'], ['S01', 'Sin efectos fiscales'],
+] as const
+const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', concept: '', total: '' })
+// SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
+const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
 const props = defineProps<{ bid: string; simulated: boolean }>()
 const invoices = ref<Invoice[]>([])
@@ -19,17 +41,21 @@ const selectedId = ref('')
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
-const form = ref({ customerName: '', concept: '', total: '' })
+const form = ref(emptyForm())
 const selected = computed(() => invoices.value.find((i) => i.id === selectedId.value))
 const filter = ref('all')
-const filters = [['all', 'Todas'], ['pending', 'Por cobrar'], ['partial', 'Parciales'], ['paid', 'Pagadas'], ['overpaid', 'De más']] as const
+const filters = [['all', 'Todas'], ['pending', 'Por cobrar'], ['partial', 'Parciales'], ['paid', 'Pagadas'], ['overpaid', 'De más'], ['canceled', 'Canceladas']] as const
 const count = (status: string) => status === 'all' ? invoices.value.length : invoices.value.filter((i) => i.status === status).length
 const shown = computed(() => filter.value === 'all' ? invoices.value : invoices.value.filter((i) => i.status === filter.value))
 const sum = (f: (i: Invoice) => number) => invoices.value.reduce((total, i) => total + f(i), 0)
-const due = computed(() => sum((i) => Math.max(0, i.totalCents - i.paidCents)))
+const open = (i: Invoice) => !i.cancel && i.status !== 'canceled'
+const due = computed(() => sum((i) => open(i) ? Math.max(0, i.totalCents - i.paidCents) : 0))
+const refundDue = computed(() => sum((i) => i.refundDueCents ?? 0))
 const received = computed(() => sum((i) => i.paidCents))
 const excess = computed(() => sum((i) => Math.max(0, i.paidCents - i.totalCents)))
 const hasLiveQr = computed(() => (selected.value?.activeCharge?.expiresAt.toMillis() ?? 0) > Date.now() + 5 * 60_000)
+const chargeable = computed(() => !!selected.value && selected.value.paidCents < selected.value.totalCents
+  && !selected.value.cancel && (!selected.value.cfdi || selected.value.cfdi.status === 'valid'))
 const payUrl = computed(() => selected.value ? `${location.origin}/pagar/${selected.value.payToken}` : '')
 
 onUnmounted(onSnapshot(
@@ -63,10 +89,12 @@ const charge = (id: string) => run(async () => {
 const create = () => run(async () => {
   const totalCents = parseCents(form.value.total)
   if (totalCents === null) throw new Error('Escribe un monto válido, por ejemplo 150.00')
+  const { legalName, taxId, taxSystem, zip, use, email, concept } = form.value
   const { id } = await post<{ id: string }>('/invoices', {
-    customerName: form.value.customerName, concept: form.value.concept, totalCents,
+    customer: { legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use, ...(email.trim() ? { email } : {}) },
+    concept, totalCents,
   })
-  form.value = { customerName: '', concept: '', total: '' }
+  form.value = emptyForm()
   selectedId.value = id
   await post(`/invoices/${id}/qr`)
 })
@@ -76,7 +104,7 @@ const check = (id: string) => run(async () => {
   notice.value = recorded ? 'Pago encontrado.' : 'Aún no hay pagos nuevos.'
 })
 
-const simulate = (id: string, kind: 'full' | 'partial' | 'again') => run(async () => {
+const simulate = (id: string, kind: 'full' | 'partial' | 'again' | 'late') => run(async () => {
   await post(`/invoices/${id}/simulate-payment`, { kind })
   notice.value = 'Pago simulado registrado.'
 })
@@ -92,14 +120,30 @@ const copy = () => run(async () => {
     <div><dt>Por cobrar</dt><dd class="num">{{ money(due) }}</dd></div>
     <div><dt>Recibido</dt><dd class="num">{{ money(received) }}</dd></div>
     <div v-if="excess"><dt>Pagado de más</dt><dd class="num error">{{ money(excess) }}</dd></div>
+    <div v-if="refundDue"><dt>Por devolver</dt><dd class="num error">{{ money(refundDue) }}</dd></div>
   </dl>
   <p v-if="invoices.length === 100" class="muted">Los totales consideran las últimas 100 facturas.</p>
 
   <form class="new" @submit.prevent="create">
-    <label>Cliente <input v-model="form.customerName" required maxlength="120" autocomplete="off" /></label>
-    <label>Concepto <input v-model="form.concept" required maxlength="40" autocomplete="off" /></label>
-    <label>Monto (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
-    <button class="btn primary" :disabled="busy">{{ busy ? 'Procesando…' : 'Crear factura y cobrar' }}</button>
+    <fieldset>
+      <legend>Cliente <button class="link" type="button" @click="Object.assign(form, testCustomer)">Usar cliente de prueba del SAT</button></legend>
+      <label class="wide">Razón social <input v-model="form.legalName" required maxlength="254" autocomplete="off" placeholder="Sin «S.A. de C.V.»" /></label>
+      <label>RFC <input v-model="form.taxId" required maxlength="13" autocomplete="off" class="num caps" pattern="[A-Za-zÑñ&]{3,4}[0-9]{6}[A-Za-z0-9]{3}" title="12 o 13 caracteres, por ejemplo EKU9003173C9" /></label>
+      <label>Código postal fiscal <input v-model="form.zip" required inputmode="numeric" maxlength="5" pattern="[0-9]{5}" autocomplete="off" class="num" /></label>
+      <label class="wide">Régimen fiscal
+        <select v-model="form.taxSystem" required><option v-for="[code, text] in taxSystems" :key="code" :value="code">{{ code }} · {{ text }}</option></select>
+      </label>
+      <label>Uso del CFDI
+        <select v-model="form.use" required><option v-for="[code, text] in uses" :key="code" :value="code">{{ code }} · {{ text }}</option></select>
+      </label>
+      <label>Correo (opcional) <input v-model="form.email" type="email" maxlength="254" autocomplete="off" /></label>
+    </fieldset>
+    <fieldset>
+      <legend>Venta</legend>
+      <label class="wide">Concepto <input v-model="form.concept" required maxlength="40" autocomplete="off" /></label>
+      <label>Monto con IVA (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
+      <button class="btn primary" :disabled="busy">{{ busy ? 'Timbrando…' : 'Facturar y cobrar' }}</button>
+    </fieldset>
   </form>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -107,28 +151,31 @@ const copy = () => run(async () => {
 
   <div class="work" :class="{ open: selected }">
     <section v-if="selected" class="panel" aria-label="Detalle de la factura">
-      <h2>Factura {{ selected.folio }} · <span role="status">{{ statusLabel[selected.status] }}</span></h2>
+      <h2>Factura {{ selected.folio }} · <span role="status">{{ selected.cancel && selected.status !== 'canceled' ? 'Cancelando' : statusLabel[selected.status] }}</span></h2>
       <p>{{ selected.customerName }}<br><span class="muted">{{ selected.concept }}</span></p>
       <p><strong class="num">{{ money(selected.paidCents) }}</strong> de <span class="num">{{ money(selected.totalCents) }}</span></p>
+      <p v-if="selected.refundDueCents" class="error"><strong class="num">{{ money(selected.refundDueCents) }}</strong> por devolver: llegó después de cancelar. Devuélvelo desde tu banca a la cuenta que pagó.</p>
       <template v-if="selected.activeCharge">
         <QrCode class="qr" :value="selected.activeCharge.qrString" :label="simulated ? 'QR de simulación, no es un cobro' : undefined" />
         <p v-if="simulated" class="sim">Simulación, no es un cobro</p>
         <p class="muted">Cobro de {{ money(selected.activeCharge.amountCents) }} · QR <code>{{ selected.activeCharge.id }}</code></p>
       </template>
       <div class="actions">
-        <button v-if="selected.paidCents < selected.totalCents && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
+        <button v-if="chargeable && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
         <template v-if="simulated">
           <template v-if="hasLiveQr">
             <button class="btn primary" :disabled="busy" @click="simulate(selected.id, 'full')">Simular pago</button>
             <button v-if="selected.totalCents - selected.paidCents > 1" class="btn" :disabled="busy" @click="simulate(selected.id, 'partial')">Simular pago parcial</button>
           </template>
           <button v-if="selected.status === 'paid'" class="btn" :disabled="busy" @click="simulate(selected.id, 'again')">Simular pago doble</button>
+          <button v-if="selected.cancel && !selected.refundDueCents" class="btn" :disabled="busy" @click="simulate(selected.id, 'late')">Simular pago después de cancelar</button>
         </template>
         <button v-else class="btn" :disabled="busy" @click="check(selected.id)">Revisar pago</button>
         <button class="btn" :disabled="busy" @click="copy">Copiar enlace de pago</button>
         <a class="btn" :href="payUrl" target="_blank" rel="noopener">Abrir pantalla de pago</a>
         <button class="link" type="button" @click="selectedId = ''">Cerrar detalle</button>
       </div>
+      <FiscalDetail :bid="bid" :invoice="selected" />
     </section>
 
     <section v-if="loaded" class="list" aria-label="Facturas">
@@ -149,7 +196,7 @@ const copy = () => run(async () => {
               <td class="who">{{ i.customerName }}<br><span class="muted">{{ i.concept }}</span></td>
               <td class="amt num">{{ money(i.totalCents) }}</td>
               <td class="amt num paidcol">{{ money(i.paidCents) }}</td>
-              <td class="st"><span class="tag" :class="i.status">{{ statusLabel[i.status] }}</span></td>
+              <td class="st"><span class="tag" :class="i.cancel ? 'canceled' : i.status">{{ i.cancel && i.status !== 'canceled' ? 'Cancelando' : statusLabel[i.status] }}</span></td>
             </tr>
           </tbody>
         </table>
@@ -161,7 +208,11 @@ const copy = () => run(async () => {
 <style scoped>
 .totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 0; }
 .totals dt { color: var(--muted); } .totals dd { margin: 0; font-size: 1.6rem; font-weight: 600; }
-.new { display: grid; gap: 1rem; padding: 1.25rem; background: var(--wash); }
+.new { display: grid; gap: 1.25rem; padding: 1.25rem; background: var(--wash); }
+fieldset { display: grid; gap: 1rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: 0 0 .75rem; font-weight: 600; }
+legend .link { font-weight: 500; }
+.caps { text-transform: uppercase; }
 .work { display: grid; gap: 1.25rem; align-items: start; } .work > * { min-width: 0; }
 .panel { display: grid; gap: 1rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); }
 .panel h2 { font-size: 1.3rem; } .qr { justify-self: center; border: 1px solid var(--line); }
@@ -179,7 +230,8 @@ tbody tr:last-child { border-bottom: 0; } tr.on { background: var(--bg); }
 .fol { grid-row: 1 / 3; } .fol .link { min-width: 44px; text-align: left; } .who { grid-row: 1 / 3; } .amt { text-align: right; } .paidcol { display: none; } .st { grid-column: 3; text-align: right; }
 td, th { padding: 0; }
 @media (min-width: 760px) {
-  .new { grid-template-columns: 1fr 1fr 10rem auto; align-items: end; }
+  fieldset { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
+  .wide { grid-column: span 2; }
   thead { display: table-header-group; } tr { display: table-row; }
   td, th { padding: .6rem 1rem; text-align: left; border-bottom: 1px solid var(--line); } th { font-size: .9rem; color: var(--muted); font-weight: 500; }
   .amt { text-align: right; } .paidcol { display: table-cell; } .st { text-align: left; }
