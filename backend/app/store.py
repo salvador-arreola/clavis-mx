@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
+from typing import NamedTuple
 
 from google.api_core.exceptions import AlreadyExists
 from google.cloud import firestore
@@ -14,6 +15,7 @@ LOCK = timedelta(seconds=45)
 DEMO_MAX_CENTS = 100
 DEMO_DAILY_QRS = 30
 SANDBOX_MAX_INVOICES = 50
+REP_LEASE = timedelta(seconds=90)
 
 
 class Conflict(Exception):
@@ -49,10 +51,22 @@ def _invoice(bid: str, invoice_id: str):
     return _business(bid).collection("invoices").document(invoice_id)
 
 
-def create_invoice(bid: str, customer: str, concept: str, total_cents: int) -> str:
+def new_invoice_id(bid: str) -> str:
+    return _business(bid).collection("invoices").document().id
+
+
+def check_quota(bid: str) -> None:
+    """Fail before stamping a CFDI that could not be saved."""
+    counters = _business(bid).collection("meta").document("counters").get().to_dict() or {}
+    if is_sandbox(bid) and (counters.get("folio") or 0) >= SANDBOX_MAX_INVOICES:
+        raise QuotaExceeded
+
+
+def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total_cents: int,
+                   cfdi: dict | None) -> str:
     client = db()
     counter = _business(bid).collection("meta").document("counters")
-    ref = _business(bid).collection("invoices").document()
+    ref = _invoice(bid, invoice_id)
     pay_token = secrets.token_urlsafe(24)
 
     @firestore.transactional
@@ -64,8 +78,8 @@ def create_invoice(bid: str, customer: str, concept: str, total_cents: int) -> s
             raise Conflict("No more folios")  # numRef holds 7 digits
         tx.set(counter, {"folio": folio}, merge=True)
         tx.create(ref, {
-            "folio": folio, "customerName": customer, "concept": concept,
-            "totalCents": total_cents, "paidCents": 0, "status": "pending",
+            "folio": folio, "customerName": customer["legalName"], "customer": customer, "concept": concept,
+            "totalCents": total_cents, "paidCents": 0, "status": "pending", "cfdi": cfdi,
             "payToken": pay_token, "activeCharge": None, "createdAt": now(),
         })
         # Top level, so the browser can never read it.
@@ -96,8 +110,12 @@ def begin_charge(bid: str, invoice_id: str, *, demo: bool) -> tuple[dict, dict |
             raise NotFound
         invoice = snap.to_dict()
         remaining = invoice["totalCents"] - invoice["paidCents"]
+        if invoice.get("cancel"):
+            raise Conflict("La factura está cancelada")
         if remaining <= 0:
             raise Conflict("La factura ya está pagada")
+        if (cfdi := invoice.get("cfdi")) and cfdi.get("status") != "valid":
+            raise Conflict("La factura aún se está timbrando. Intenta en unos minutos")
         if charge := _active(invoice):
             return invoice, charge
         if (lock := invoice.get("chargeLock")) and lock > now() - LOCK:
@@ -152,17 +170,27 @@ def public_invoice(token: str) -> dict:
         raise NotFound
     target = link.to_dict()
     invoice = get_invoice(target["bid"], target["invoiceId"])
-    charge = _active(invoice) if invoice["status"] in ("pending", "partial") else None
+    charge = _active(invoice) if invoice["status"] in ("pending", "partial") and not invoice.get("cancel") else None
     return {
-        "concept": invoice["concept"], "status": invoice["status"],
+        "concept": invoice["concept"], "status": "canceled" if invoice.get("cancel") else invoice["status"],
         "remainingCents": max(0, invoice["totalCents"] - invoice["paidCents"]),
         "qrString": charge["qrString"] if charge else None,
         "simulated": is_sandbox(target["bid"]),
     }
 
 
+class Recorded(NamedTuple):
+    result: str  # recorded, duplicate or unmatched
+    bid: str | None = None
+    invoice_id: str | None = None
+
+
+PAYER_FIELDS = ("clabe", "bankCode", "accountType")
+
+
 def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_paid: int | None,
-                   tracking_key: str | None, metadata: dict | None, source: str) -> str:
+                   tracking_key: str | None, metadata: dict | None, source: str,
+                   payer: dict | None = None) -> Recorded:
     """Idempotent by transactionId, shared by the webhook and the polling fallback."""
     client = db()
     index = client.collection("charge_index").document(qr_id).get().to_dict()
@@ -177,13 +205,15 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         "chargeId": qr_id, "amountCents": amount_cents, "trackingKey": tracking_key, "source": source,
         "paidAt": datetime.fromtimestamp(date_paid, timezone.utc) if date_paid else now(),
         "recordedAt": now(),
+        # Who paid, as pey reports it: needed to send a refund back.
+        "payer": {k: v for k, v in (payer or {}).items() if k in PAYER_FIELDS and isinstance(v, (str, int))} or None,
     }
     if not index:
         try:
             client.collection("unmatched_payments").document(transaction_id).create(payment)
         except AlreadyExists:
             pass
-        return "unmatched"
+        return Recorded("unmatched")
 
     bid, invoice_id = index["bid"], index["invoiceId"]
     # Simulated and real payments never mix.
@@ -195,25 +225,121 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
     @firestore.transactional
     def run(tx):
         if pay_ref.get(transaction=tx).exists:
-            return "duplicate"
+            return Recorded("duplicate", bid, invoice_id)
         invoice = ref.get(transaction=tx).to_dict()
-        paid = invoice["paidCents"] + amount_cents
+        if invoice.get("cancel"):
+            # A QR cannot be revoked: money that arrives after a cancellation goes back to the payer.
+            tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": 0, "rep": None,
+                                "refund": {"status": "due", "amountCents": amount_cents}})
+            tx.update(ref, {"refundDueCents": firestore.Increment(amount_cents), "activeCharge": None})
+            return Recorded("recorded", bid, invoice_id)
         total = invoice["totalCents"]
+        applied = max(0, min(amount_cents, total - invoice["paidCents"]))
+        paid = invoice["paidCents"] + amount_cents
         status = "partial" if paid < total else "paid" if paid == total else "overpaid"
-        tx.create(pay_ref, {**payment, "invoiceId": invoice_id})
+        # Only the part that settles the balance gets a payment complement.
+        needs_rep = applied > 0 and bool(invoice.get("cfdi"))
+        tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": applied,
+                            "rep": {"status": "queued"} if needs_rep else None})
         tx.update(ref, {"paidCents": paid, "status": status, "activeCharge": None, "lastPaidAt": payment["paidAt"]})
-        return "recorded"
+        return Recorded("recorded", bid, invoice_id)
 
     return run(client.transaction())
 
 
-def simulate_payment(bid: str, invoice_id: str, kind: str) -> str:
+# CFDI bookkeeping. Facturapi calls happen outside these transactions.
+
+def set_cfdi(bid: str, invoice_id: str, cfdi: dict) -> None:
+    _invoice(bid, invoice_id).update({"cfdi": cfdi})
+
+
+def take_rep_lease(bid: str, invoice_id: str) -> bool:
+    """One worker per invoice issues complements, so installments go out in order."""
+    client = db()
+    ref = _invoice(bid, invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        lease = (ref.get(transaction=tx).to_dict() or {}).get("repLease")
+        if lease and lease > now() - REP_LEASE:
+            return False
+        tx.update(ref, {"repLease": now()})
+        return True
+
+    return run(client.transaction())
+
+
+def release_rep_lease(bid: str, invoice_id: str) -> None:
+    _invoice(bid, invoice_id).update({"repLease": None})
+
+
+def payments_needing_rep(bid: str, invoice_id: str) -> list[tuple[str, dict]]:
+    query = _business(bid).collection("payments").where(
+        filter=firestore.FieldFilter("invoiceId", "==", invoice_id))
+    pending = [(d.id, d.to_dict()) for d in query.stream()]
+    pending = [(i, p) for i, p in pending if (p.get("rep") or {}).get("status") in ("queued", "failed", "pending")]
+    return sorted(pending, key=lambda item: (item[1]["paidAt"], item[1]["recordedAt"]))
+
+
+def get_payment(bid: str, payment_id: str) -> dict:
+    snap = _business(bid).collection("payments").document(payment_id).get()
+    if not snap.exists:
+        raise NotFound
+    return snap.to_dict()
+
+
+def set_rep(bid: str, payment_id: str, rep: dict) -> None:
+    _business(bid).collection("payments").document(payment_id).update({"rep": rep})
+
+
+def begin_cancel(bid: str, invoice_id: str, motive: str) -> dict:
+    """Stop new charges before asking the SAT, so nothing new gets paid meanwhile."""
+    client = db()
+    ref = _invoice(bid, invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            raise NotFound
+        invoice = snap.to_dict()
+        if invoice.get("cancel"):
+            raise Conflict("La factura ya tiene una cancelación en curso")
+        if invoice["paidCents"] > 0:
+            raise Conflict("La factura tiene pagos: primero hay que devolverlos y cancelar sus complementos")
+        if (lock := invoice.get("chargeLock")) and lock > now() - LOCK:
+            raise Conflict("Se está generando un cobro. Intenta en un momento")
+        cfdi = invoice.get("cfdi") or {}
+        if cfdi.get("status") != "valid":
+            raise Conflict("Solo se puede cancelar una factura timbrada")
+        tx.update(ref, {"cancel": {"status": "requested", "motive": motive, "requestedAt": now()},
+                        "activeCharge": None})
+        return invoice
+
+    return run(client.transaction())
+
+
+def set_cancel(bid: str, invoice_id: str, cancel: dict | None, cfdi: dict | None = None) -> None:
+    """`cancel=None` undoes a cancellation that failed or that the customer rejected."""
+    update: dict = {"cancel": cancel}
+    if cfdi is not None:
+        update["cfdi"] = cfdi
+    if cancel and cancel.get("status") == "accepted":
+        update["status"] = "canceled"
+    _invoice(bid, invoice_id).update(update)
+
+
+def simulate_payment(bid: str, invoice_id: str, kind: str) -> Recorded:
     """Pay a sandbox invoice. Amounts and ids are ours, so retries and double clicks count once."""
     if not is_sandbox(bid):
         raise RuntimeError("Only sandboxes can simulate payments")
     invoice = get_invoice(bid, invoice_id)
     remaining = invoice["totalCents"] - invoice["paidCents"]
-    if kind == "again":
+    if kind == "late":
+        if not invoice.get("cancel") or not (charges := invoice_charge_ids(bid, invoice_id)):
+            raise Conflict("Solo una factura cancelada que tuvo un QR puede recibir un pago tardío")
+        qr_id, tx_id, amount = charges[0], f"SIM-{invoice_id}-late", invoice["totalCents"]
+    elif kind == "again":
         if invoice["status"] != "paid":
             raise Conflict("Solo una factura pagada se puede pagar de nuevo")
         qr_id, tx_id, amount = invoice_charge_ids(bid, invoice_id)[0], f"SIM-{invoice_id}-again", invoice["totalCents"]

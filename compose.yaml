@@ -10,6 +10,8 @@ x-env: &env
   PEY_API_KEY: ${PEY_API_KEY:-local-key}
   PEY_WEBHOOK_SECRET: ${PEY_WEBHOOK_SECRET:-whsec_bG9jYWwtZGV2ZWxvcG1lbnQtc2VjcmV0}
   PEY_BANK_ACCOUNT_ID: ${PEY_BANK_ACCOUNT_ID:-}
+  # Facturapi test key (sk_test_...). Set it in the root .env file; without it invoices cannot be stamped.
+  FACTURAPI_KEY: ${FACTURAPI_KEY:-}
 
 services:
   emulators:

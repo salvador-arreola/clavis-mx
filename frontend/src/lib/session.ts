@@ -18,7 +18,7 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   const token = await auth.currentUser?.getIdToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -27,7 +27,21 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const detail = (await res.json().catch(() => null))?.detail
     throw new ApiError(res.status, typeof detail === 'string' ? detail : 'No pudimos completar la operación.')
   }
-  return res.json()
+  return res
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await request(path, init)).json()
+}
+
+/** Save a file the API serves only to signed-in users (a plain link cannot send the token). */
+export async function download(path: string) {
+  const res = await request(path)
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'archivo'
+  const url = URL.createObjectURL(await res.blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 export async function loadAccess() {

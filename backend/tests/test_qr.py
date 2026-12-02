@@ -49,8 +49,18 @@ def api(monkeypatch):
     app.dependency_overrides.clear()
 
 
+CUSTOMER = {"legalName": "ESCUELA KEMPER URGATE", "taxId": "EKU9003173C9", "taxSystem": "601", "zip": "42501",
+            "use": "G03"}
+
+
+def body(**change):
+    return {"customer": CUSTOMER, "concept": "Servicio", "totalCents": 15000, **change}
+
+
 def new(api, cents=15000):
-    return api.post("/api/invoices", json={"customerName": "ACME", "concept": "Servicio", "totalCents": cents}).json()["id"]
+    res = api.post("/api/invoices", json=body(totalCents=cents))
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
 
 
 def qr(api, iid):
@@ -230,8 +240,7 @@ def test_sync_and_webhook_do_not_double_count(api, monkeypatch):
 def test_unknown_role_cannot_charge(api):
     iid = new(api)
     api.as_role("viewer")
-    body = {"customerName": "A", "concept": "B", "totalCents": 1}
-    assert api.post("/api/invoices", json=body).status_code == 403
+    assert api.post("/api/invoices", json=body(totalCents=1)).status_code == 403
     assert api.post(f"/api/invoices/{iid}/qr").status_code == 403
     assert api.post(f"/api/invoices/{iid}/sync").status_code == 403
 
@@ -246,8 +255,7 @@ def test_other_business_is_not_found(api):
 def test_demo_limits(api, monkeypatch):
     big = new(api)
     api.as_role("demo")
-    body = {"customerName": "A", "concept": "B", "totalCents": 101}
-    assert api.post("/api/invoices", json=body).status_code == 422
+    assert api.post("/api/invoices", json=body(totalCents=101)).status_code == 422
     assert api.post(f"/api/invoices/{big}/qr").status_code == 429
     monkeypatch.setattr(store, "DEMO_DAILY_QRS", 1)
     qr(api, new(api, 100))
@@ -255,10 +263,13 @@ def test_demo_limits(api, monkeypatch):
 
 
 @pytest.mark.parametrize("change", [
-    {"totalCents": 0}, {"totalCents": 1.5}, {"totalCents": "100"}, {"concept": "x" * 41}, {"customerName": "  "}])
-def test_invalid_invoice(api, change):
-    body = {"customerName": "A", "concept": "B", "totalCents": 100, **change}
-    assert api.post("/api/invoices", json=body).status_code == 422
+    {"totalCents": 0}, {"totalCents": 1.5}, {"totalCents": "100"}, {"concept": "x" * 41},
+    {"customer": {**CUSTOMER, "legalName": "  "}}, {"customer": {**CUSTOMER, "taxId": "EKU900317"}},
+    {"customer": {**CUSTOMER, "taxSystem": "999"}}, {"customer": {**CUSTOMER, "zip": "4250"}},
+    {"customer": {**CUSTOMER, "use": "P01"}}, {"customer": {**CUSTOMER, "email": "no-at"}}])
+def test_invalid_invoice(api, change, fapi):
+    assert api.post("/api/invoices", json=body(**change)).status_code == 422
+    assert fapi.calls == []
 
 
 def test_public_page_exposes_only_what_is_needed(api):

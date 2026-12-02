@@ -58,7 +58,17 @@ for name in pey-api-key pey-webhook-secret; do
 done
 ```
 
-Set the real values later. The prompt keeps them out of the shell history, and a new revision is needed to load them:
+The Facturapi test key goes in its own secret. It only stamps test documents, but it is still a credential:
+
+```sh
+printf 'facturapi-key: '; read -rs VALUE; echo
+printf %s "$VALUE" | gcloud secrets create facturapi-key --data-file=- --project $PROJECT
+unset VALUE
+gcloud secrets add-iam-policy-binding facturapi-key --project $PROJECT \
+  --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
+```
+
+Set the real pey values later. The prompt keeps them out of the shell history, and a new revision is needed to load them:
 
 ```sh
 for name in pey-api-key pey-webhook-secret; do
@@ -102,7 +112,7 @@ Deploy it. `--set-env-vars` and `--set-secrets` replace the whole list: pass eve
 gcloud run deploy clavis-api --image $IMAGE --project $PROJECT --region $REGION \
   --service-account $SA --max-instances 3 --memory 512Mi \
   --set-env-vars "^;^GOOGLE_CLOUD_PROJECT=$PROJECT;OWNER_EMAILS=OWNER;DEMO_EMAIL=DEMO" \
-  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest \
+  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest,FACTURAPI_KEY=facturapi-key:latest \
   --update-labels commit-sha=$COMMIT --no-traffic --tag next
 ```
 

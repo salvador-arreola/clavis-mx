@@ -40,6 +40,17 @@ To use the real pey, create a git-ignored `.env` at the repo root with `PEY_BASE
 `PEY_WEBHOOK_SECRET`, then recreate the API with `docker compose up -d api`. pey cannot reach localhost, so use
 "Revisar pago" to fetch the payment. Charges are real money: use $0.01.
 
+## Electronic invoices (CFDI)
+
+Invoices and payment complements are stamped by [Facturapi](https://www.facturapi.io) in test mode: real UUIDs, XML and
+PDF, with no fiscal validity. The API refuses live keys. Put your test key in the root `.env` as
+`FACTURAPI_KEY=sk_test_...` and recreate the API (`docker compose up -d api`); without it, invoices cannot be created.
+The form's "Usar cliente de prueba del SAT" link fills in SAT's test taxpayer.
+
+The flow: the invoice is stamped (PPD, payment form 99) before it is saved, so one the SAT rejects is never charged.
+Each payment then gets its payment complement, oldest first, keyed by the pey transaction so retries never stamp twice.
+Only unpaid invoices can be canceled; money that arrives afterwards is set aside for a refund, made from the bank.
+
 ## Tests
 
 ```sh

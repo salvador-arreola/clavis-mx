@@ -30,7 +30,7 @@ code, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .link { min-height: 44px; padding: 0; font: inherit; font-weight: 600; color: var(--navy); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
 label { display: grid; gap: .35rem; font-weight: 500; }
-input { width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; color: inherit; background: #fff; border: 1px solid var(--field); border-radius: 4px; }
+input, select { width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; color: inherit; background: #fff; border: 1px solid var(--field); border-radius: 4px; }
 .error { color: var(--bad); }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .75rem 1rem; background: var(--warn-bg); color: var(--warn); }
 .info { padding: .75rem 1rem; background: var(--wash); }
@@ -41,6 +41,8 @@ input { width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; col
 .tag.partial { color: var(--warn); background: var(--warn-bg); }
 .tag.partial::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .tag.overpaid { color: var(--bad); background: var(--bad-bg); }
+.tag.canceled { color: var(--muted); background: var(--bg); text-decoration: line-through; }
+.tag.canceled::before { border-style: dashed; }
 .page.error { padding: 1.5rem; }
 
 @media (prefers-reduced-motion: reduce) {
