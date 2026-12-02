@@ -77,6 +77,7 @@ def cancel(bid: str, invoice_id: str, motive: str) -> dict:
         raise
     state = _cancel_state(result, motive)
     store.set_cancel(bid, invoice_id, state, {**invoice["cfdi"], **result})
+    notify.cancellation(bid, invoice_id)  # only once the SAT accepted it
     return state
 
 
@@ -103,7 +104,10 @@ def refresh(bid: str, invoice_id: str) -> None:
         current = {**cfdi, **facturapi.get_invoice(cfdi["id"])}
         if open_cancel:
             store.set_cancel(bid, invoice_id, _cancel_state(current, cancel_state.get("motive", "")), current)
+            notify.cancellation(bid, invoice_id)
         else:
             store.set_cfdi(bid, invoice_id, current)
+    if (store.get_invoice(bid, invoice_id).get("cancelMail") or {}).get("status") == "failed":
+        notify.cancellation(bid, invoice_id)
     # A pending complement is looked up again through its key.
     issue_payment_complements(bid, invoice_id)

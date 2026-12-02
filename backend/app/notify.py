@@ -79,10 +79,15 @@ def _attachments(doc: dict) -> list[tuple[str, bytes]]:
     return [(f"{name}.{fmt}", facturapi.download(doc["id"], fmt)) for fmt in ("pdf", "xml")]
 
 
-def _deliver(to: str, title: str, subject: str, rows, paragraphs, button, sandbox, doc, key) -> dict:
+def _cancellation_attachments(doc: dict) -> list[tuple[str, bytes]]:
+    name = f"acuse-cancelacion-{_name(doc) or 'factura'}"
+    return [(f"{name}.{fmt}", facturapi.download_cancellation(doc["id"], fmt)) for fmt in ("pdf", "xml")]
+
+
+def _deliver(to: str, title: str, subject: str, rows, paragraphs, button, sandbox, doc, key, files=_attachments) -> dict:
     try:
         message_id = mailer.send(
-            to=to, subject=subject, key=key, attachments=_attachments(doc),
+            to=to, subject=subject, key=key, attachments=files(doc),
             html=_layout(title, rows, paragraphs, button, sandbox), text=_text(title, rows, paragraphs, button, sandbox))
     except mailer.MailError as e:
         error = ("El envío de correos no está configurado" if e.status in (401, 403)
@@ -121,6 +126,32 @@ def invoice(bid: str, invoice_id: str) -> dict | None:
     except Exception:
         log.exception("Invoice email for %s failed", invoice_id)
         return None
+
+
+MOTIVES = {"02": "se emitió con errores", "03": "la venta no se realizó"}
+
+
+def cancellation(bid: str, invoice_id: str) -> None:
+    """Tell the customer the invoice no longer counts, once the SAT accepted the cancellation.
+    Its QR and push requests cannot be withdrawn, so ask them not to pay."""
+    try:
+        inv = store.get_invoice(bid, invoice_id)
+        to, cfdi, cancel = (inv.get("customer") or {}).get("email"), inv.get("cfdi") or {}, inv.get("cancel") or {}
+        if not to or cancel.get("status") != "accepted" or (inv.get("cancelMail") or {}).get("status") == "sent":
+            return
+        name = _name(cfdi)
+        rows = [("Concepto", inv["concept"]), ("Total", _money(inv["totalCents"])),
+                ("Folio fiscal (UUID)", cfdi.get("uuid") or "")]
+        motive = MOTIVES.get(cancel.get("motive", ""))
+        paragraphs = [f"Hola, {inv['customer']['legalName']}:",
+                      f"La factura {name} quedó cancelada ante el SAT" + (f" porque {motive}." if motive else "."),
+                      "Por favor no pagues el código QR ni las solicitudes de pago que recibiste para esta factura. "
+                      "Si ya pagaste, te devolveremos el dinero a la cuenta de la que salió."]
+        outcome = _deliver(to, f"Factura {name} cancelada", f"Factura {name} cancelada", rows, paragraphs, None,
+                           is_sandbox(bid), cfdi, f"cancel/{bid}/{invoice_id}", _cancellation_attachments)
+        store.set_cancel_mail(bid, invoice_id, outcome)
+    except Exception:
+        log.exception("Cancellation email for %s failed", invoice_id)
 
 
 def receipt(bid: str, invoice_id: str, payment_id: str) -> None:

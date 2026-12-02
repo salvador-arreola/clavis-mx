@@ -64,7 +64,8 @@ Only unpaid invoices can be canceled.
 
 When an invoice has the customer's email, Clavis sends it through [Resend](https://resend.com) from its own domain:
 the invoice PDF and XML plus a button to pay it with CoDi. Each stamped payment complement goes out as a receipt with
-the remaining balance. A failed email never blocks the invoice or the payment; the detail panel shows the outcome and
+the remaining balance. When the SAT accepts a cancellation, the customer is told not to pay the QR or push requests
+they still hold, with the SAT's cancellation acknowledgment attached. A failed email never blocks the invoice or the payment; the detail panel shows the outcome and
 can send it again (five times per invoice), also to a new address. Only the owner can email third parties: sandboxes
 and the demo account can only email their own verified address, so a public sign-up cannot use the domain for spam.
 
