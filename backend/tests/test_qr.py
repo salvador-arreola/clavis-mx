@@ -260,7 +260,7 @@ def test_demo_limits(api, monkeypatch):
     api.as_role("demo")
     assert api.post("/api/invoices", json=body(totalCents=101)).status_code == 422
     assert api.post(f"/api/invoices/{big}/qr").status_code == 429
-    monkeypatch.setattr(store, "DEMO_DAILY_QRS", 1)
+    monkeypatch.setattr(store, "DEMO_DAILY_CHARGES", 1)
     qr(api, new(api, 100))
     assert api.post(f"/api/invoices/{new(api, 100)}/qr").status_code == 429
 

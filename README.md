@@ -36,6 +36,15 @@ curl -X POST "http://localhost:9000/simulate/<QR id>?amount=0.5" # partial
 
 Add `&webhook=false` (or `?webhook=false`) to skip the webhook, then use "Revisar pago" in the dashboard.
 
+CoDi push requests ask the customer's bank app for the remaining balance (`POST /codi/pn`). pey returns the
+transaction id up front, so the `codi.pn.payment_received` webhook is matched by it; "Revisar pago" falls back to
+`GET /transaction/{id}`, counting the charge's base amount and not the fee the payer may pay. A request cannot be
+withdrawn: it lasts 15 minutes, only one waits at a time, and an invoice gets at most 10. Accept one locally with:
+
+```sh
+curl -X POST http://localhost:9000/simulate-push/<transaction id>
+```
+
 To use the real pey, create a git-ignored `.env` at the repo root with `PEY_BASE_URL=https://api.pey.mx`, `PEY_API_KEY` and
 `PEY_WEBHOOK_SECRET`, then recreate the API with `docker compose up -d api`. pey cannot reach localhost, so use
 "Revisar pago" to fetch the payment. Charges are real money: use $0.01.

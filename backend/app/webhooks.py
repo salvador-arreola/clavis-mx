@@ -23,12 +23,18 @@ class Metadata(BaseModel):
     accountType: int | str | None = None
 
 
-class QrPayment(BaseModel):
+class Payment(BaseModel):
     transactionId: str = Field(pattern=ID)
-    codiQrId: str = Field(pattern=ID)
     amount: Decimal = Field(gt=0, allow_inf_nan=False)
     datePaid: int | None = None
     metadata: Metadata = Metadata()
+
+
+class QrPayment(Payment):
+    codiQrId: str = Field(pattern=ID)
+
+
+EVENTS = {"codi.qr.payment_received": QrPayment, "codi.pn.payment_received": Payment}
 
 
 async def verified_event(request: Request) -> dict:
@@ -50,15 +56,18 @@ async def verified_event(request: Request) -> dict:
 @router.post("/api/webhooks/pey")
 def pey_webhook(event: dict = Depends(verified_event)):
     # Errors below become a 5xx, so pey can deliver the event again.
-    if event.get("type") != "codi.qr.payment_received":
+    model = EVENTS.get(event.get("type"))
+    if model is None:
         return {"result": "ignored"}
     try:
-        payment = QrPayment.model_validate(event)
+        payment = model.model_validate(event)
     except ValidationError:
         log.error("Signed event with an unexpected shape")
         raise HTTPException(422, "Unexpected payload")
+    # A QR is matched by its id; a push request by the transaction id pey gave when it was sent.
+    charge_id = payment.codiQrId if isinstance(payment, QrPayment) else payment.transactionId
     outcome = store.record_payment(
-        transaction_id=payment.transactionId, qr_id=payment.codiQrId,
+        transaction_id=payment.transactionId, charge_id=charge_id,
         amount_cents=store.to_cents(payment.amount), date_paid=payment.datePaid,
         tracking_key=payment.metadata.trackingKey, metadata=payment.metadata.externalMetadata,
         source="webhook", payer=payment.metadata.model_dump(include={"clabe", "bankCode", "accountType"}),
