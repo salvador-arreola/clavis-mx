@@ -13,7 +13,9 @@ from .access import is_sandbox
 QR_SECONDS = 7 * 24 * 3600
 LOCK = timedelta(seconds=45)
 DEMO_MAX_CENTS = 100
-DEMO_DAILY_QRS = 30
+DEMO_DAILY_CHARGES = 30  # QR codes and push requests together
+PUSH_SECONDS = 15 * 60
+MAX_PUSHES = 10  # per invoice: a phone should not be flooded with requests
 SANDBOX_MAX_INVOICES = 50
 REP_LEASE = timedelta(seconds=90)
 
@@ -97,38 +99,92 @@ def _active(invoice: dict) -> dict | None:
     return None
 
 
+def _chargeable(tx, ref) -> dict:
+    snap = ref.get(transaction=tx)
+    if not snap.exists:
+        raise NotFound
+    invoice = snap.to_dict()
+    if invoice.get("cancel"):
+        raise Conflict("La factura está cancelada")
+    if invoice["totalCents"] - invoice["paidCents"] <= 0:
+        raise Conflict("La factura ya está pagada")
+    if (cfdi := invoice.get("cfdi")) and cfdi.get("status") != "valid":
+        raise Conflict("La factura aún se está timbrando. Intenta en unos minutos")
+    return invoice
+
+
+def _spend_demo_quota(tx, bid: str, remaining: int) -> None:
+    quota = _business(bid).collection("meta").document(f"qr-{now():%Y%m%d}")
+    used = (quota.get(transaction=tx).to_dict() or {}).get("count", 0)
+    if remaining > DEMO_MAX_CENTS or used >= DEMO_DAILY_CHARGES:
+        raise QuotaExceeded
+    tx.set(quota, {"count": used + 1})
+
+
 def begin_charge(bid: str, invoice_id: str, *, demo: bool) -> tuple[dict, dict | None]:
     """Return the invoice and its live QR, or take the lock so only one QR gets created."""
     client = db()
     ref = _invoice(bid, invoice_id)
-    quota = _business(bid).collection("meta").document(f"qr-{now():%Y%m%d}")
 
     @firestore.transactional
     def run(tx):
-        snap = ref.get(transaction=tx)
-        if not snap.exists:
-            raise NotFound
-        invoice = snap.to_dict()
-        remaining = invoice["totalCents"] - invoice["paidCents"]
-        if invoice.get("cancel"):
-            raise Conflict("La factura está cancelada")
-        if remaining <= 0:
-            raise Conflict("La factura ya está pagada")
-        if (cfdi := invoice.get("cfdi")) and cfdi.get("status") != "valid":
-            raise Conflict("La factura aún se está timbrando. Intenta en unos minutos")
+        invoice = _chargeable(tx, ref)
         if charge := _active(invoice):
             return invoice, charge
         if (lock := invoice.get("chargeLock")) and lock > now() - LOCK:
             raise Conflict("Ya se está generando el cobro")
         if demo:
-            used = (quota.get(transaction=tx).to_dict() or {}).get("count", 0)
-            if remaining > DEMO_MAX_CENTS or used >= DEMO_DAILY_QRS:
-                raise QuotaExceeded
-            tx.set(quota, {"count": used + 1})
+            _spend_demo_quota(tx, bid, invoice["totalCents"] - invoice["paidCents"])
         tx.update(ref, {"chargeLock": now()})
         return invoice, None
 
     return run(client.transaction())
+
+
+def live_push(invoice: dict) -> dict | None:
+    push = invoice.get("lastPush")
+    return push if push and push["status"] == "pending" and push["expiresAt"] > now() else None
+
+
+def begin_push(bid: str, invoice_id: str, phone: str, *, demo: bool) -> dict:
+    """Take the lock for one push request: a request cannot be withdrawn, so only one waits at a time."""
+    client = db()
+    ref = _invoice(bid, invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        invoice = _chargeable(tx, ref)
+        if push := live_push(invoice):
+            raise Conflict("Ya hay una solicitud esperando respuesta. Vence a las "
+                           f"{push['expiresAt'].astimezone(timezone(timedelta(hours=-6))):%H:%M}")
+        if (lock := invoice.get("pushLock")) and lock > now() - LOCK:
+            raise Conflict("Ya se está enviando la solicitud")
+        if invoice.get("pushCount", 0) >= MAX_PUSHES:
+            raise Conflict(f"Esta factura ya recibió {MAX_PUSHES} solicitudes de pago")
+        if demo:
+            _spend_demo_quota(tx, bid, invoice["totalCents"] - invoice["paidCents"])
+        tx.update(ref, {"pushLock": now(), "pushCount": invoice.get("pushCount", 0) + 1, "customer.phone": phone})
+        return invoice
+
+    return run(client.transaction())
+
+
+def release_push(bid: str, invoice_id: str) -> None:
+    _invoice(bid, invoice_id).update({"pushLock": None})
+
+
+def finish_push(bid: str, invoice_id: str, transaction_id: str, phone: str, amount_cents: int) -> dict:
+    """pey names the transaction up front, so its payment is matched by that id."""
+    client = db()
+    push = {"id": transaction_id, "phone": phone, "amountCents": amount_cents, "status": "pending",
+            "sentAt": now(), "expiresAt": now() + timedelta(seconds=PUSH_SECONDS)}
+    batch = client.batch()
+    batch.create(_business(bid).collection("charges").document(transaction_id), {
+        **push, "kind": "push", "invoiceId": invoice_id, "createdAt": now()})
+    batch.create(client.collection("charge_index").document(transaction_id), {"bid": bid, "invoiceId": invoice_id})
+    batch.update(_invoice(bid, invoice_id), {"lastPush": push, "pushLock": None})
+    batch.commit()
+    return push
 
 
 def release_charge(bid: str, invoice_id: str) -> None:
@@ -158,10 +214,10 @@ def get_invoice(bid: str, invoice_id: str) -> dict:
     return snap.to_dict()
 
 
-def invoice_charge_ids(bid: str, invoice_id: str) -> list[str]:
+def invoice_charges(bid: str, invoice_id: str, kind: str | None = None) -> list[str]:
     query = _business(bid).collection("charges").where(
         filter=firestore.FieldFilter("invoiceId", "==", invoice_id))
-    return [d.id for d in query.stream()]
+    return [d.id for d in query.stream() if kind is None or d.to_dict().get("kind", "qr") == kind]
 
 
 def public_invoice(token: str) -> dict:
@@ -188,12 +244,12 @@ class Recorded(NamedTuple):
 PAYER_FIELDS = ("clabe", "bankCode", "accountType")
 
 
-def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_paid: int | None,
+def record_payment(*, transaction_id: str, charge_id: str, amount_cents: int, date_paid: int | None,
                    tracking_key: str | None, metadata: dict | None, source: str,
                    payer: dict | None = None) -> Recorded:
     """Idempotent by transactionId, shared by the webhook and the polling fallback."""
     client = db()
-    index = client.collection("charge_index").document(qr_id).get().to_dict()
+    index = client.collection("charge_index").document(charge_id).get().to_dict()
     if not index:
         # Our own metadata covers a crash between creating the QR and indexing it.
         meta = metadata or {}
@@ -202,7 +258,7 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
                 and "/" not in bid + invoice_id and _invoice(bid, invoice_id).get().exists):
             index = {"bid": bid, "invoiceId": invoice_id}
     payment = {
-        "chargeId": qr_id, "amountCents": amount_cents, "trackingKey": tracking_key, "source": source,
+        "chargeId": charge_id, "amountCents": amount_cents, "trackingKey": tracking_key, "source": source,
         "paidAt": datetime.fromtimestamp(date_paid, timezone.utc) if date_paid else now(),
         "recordedAt": now(),
         # Who paid, as pey reports it: needed to send a refund back.
@@ -227,11 +283,12 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         if pay_ref.get(transaction=tx).exists:
             return Recorded("duplicate", bid, invoice_id)
         invoice = ref.get(transaction=tx).to_dict()
+        push_paid = {"lastPush.status": "paid"} if (invoice.get("lastPush") or {}).get("id") == charge_id else {}
         if invoice.get("cancel"):
             # A QR cannot be revoked: money that arrives after a cancellation goes back to the payer.
             tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": 0, "rep": None,
                                 "refund": {"status": "due", "amountCents": amount_cents, "reason": "canceled"}})
-            tx.update(ref, {"refundDueCents": firestore.Increment(amount_cents), "activeCharge": None})
+            tx.update(ref, {"refundDueCents": firestore.Increment(amount_cents), "activeCharge": None, **push_paid})
             return Recorded("recorded", bid, invoice_id)
         total = invoice["totalCents"]
         applied = max(0, min(amount_cents, total - invoice["paidCents"]))
@@ -243,7 +300,7 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": applied,
                             "rep": {"status": "queued"} if needs_rep else None,
                             **({"refund": {"status": "due", "amountCents": excess, "reason": "overpaid"}} if excess else {})})
-        tx.update(ref, {"paidCents": paid, "status": status, "activeCharge": None, "lastPaidAt": payment["paidAt"],
+        tx.update(ref, {"paidCents": paid, "status": status, "activeCharge": None, "lastPaidAt": payment["paidAt"], **push_paid,
                         **({"refundDueCents": firestore.Increment(excess)} if excess else {})})
         return Recorded("recorded", bid, invoice_id)
 
@@ -403,13 +460,18 @@ def simulate_payment(bid: str, invoice_id: str, kind: str) -> Recorded:
     invoice = get_invoice(bid, invoice_id)
     remaining = invoice["totalCents"] - invoice["paidCents"]
     if kind == "late":
-        if not invoice.get("cancel") or not (charges := invoice_charge_ids(bid, invoice_id)):
+        if not invoice.get("cancel") or not (charges := invoice_charges(bid, invoice_id, "qr")):
             raise Conflict("Solo una factura cancelada que tuvo un QR puede recibir un pago tardío")
-        qr_id, tx_id, amount = charges[0], f"SIM-{invoice_id}-late", invoice["totalCents"]
+        charge_id, tx_id, amount = charges[0], f"SIM-{invoice_id}-late", invoice["totalCents"]
     elif kind == "again":
         if invoice["status"] != "paid":
             raise Conflict("Solo una factura pagada se puede pagar de nuevo")
-        qr_id, tx_id, amount = invoice_charge_ids(bid, invoice_id)[0], f"SIM-{invoice_id}-again", invoice["totalCents"]
+        charge_id, tx_id, amount = invoice_charges(bid, invoice_id, "qr")[0], f"SIM-{invoice_id}-again", invoice["totalCents"]
+    elif kind == "push":
+        if not (push := live_push(invoice)):
+            raise Conflict("Envía una solicitud al celular antes de simular que la aceptan")
+        # pey pays a push request under the transaction id it gave when sending it.
+        charge_id, tx_id, amount = push["id"], push["id"], push["amountCents"]
     else:
         charge = _active(invoice)
         if charge is None:
@@ -417,9 +479,9 @@ def simulate_payment(bid: str, invoice_id: str, kind: str) -> Recorded:
         if kind == "partial" and remaining < 2:
             raise Conflict("El monto es muy pequeño para un pago parcial")
         # One payment per QR: full and partial share the id.
-        qr_id, tx_id = charge["id"], f"SIM-{charge['id']}"
+        charge_id, tx_id = charge["id"], f"SIM-{charge['id']}"
         amount = remaining if kind == "full" else remaining // 2
     return record_payment(
-        transaction_id=tx_id, qr_id=qr_id, amount_cents=amount, date_paid=None,
+        transaction_id=tx_id, charge_id=charge_id, amount_cents=amount, date_paid=None,
         tracking_key=None, metadata=None, source="simulated",
     )

@@ -12,7 +12,8 @@ interface Invoice {
   totalCents: number; paidCents: number; payToken: string
   activeCharge: { id: string; qrString: string; amountCents: number; expiresAt: Timestamp } | null
   cfdi?: Cfdi | null; cancel?: { status: string } | null; refundDueCents?: number
-  customer?: { email?: string }; mail?: Mail | null
+  customer?: { email?: string; phone?: string }; mail?: Mail | null
+  lastPush?: { id: string; phone: string; amountCents: number; status: 'pending' | 'paid'; expiresAt: Timestamp } | null
 }
 
 // SAT catalogs, trimmed to what a small business invoicing services uses.
@@ -31,7 +32,7 @@ const uses = [
   ['G03', 'Gastos en general'], ['G01', 'Adquisición de mercancías'], ['I04', 'Equipo de cómputo y accesorios'],
   ['I08', 'Otra maquinaria y equipo'], ['S01', 'Sin efectos fiscales'],
 ] as const
-const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', concept: '', total: '' })
+const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', phone: '', concept: '', total: '' })
 // SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
 const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
@@ -55,6 +56,15 @@ const due = computed(() => sum((i) => open(i) ? Math.max(0, i.totalCents - i.pai
 const refundDue = computed(() => sum((i) => i.refundDueCents ?? 0))
 const received = computed(() => sum((i) => i.paidCents))
 const excess = computed(() => sum((i) => Math.max(0, i.paidCents - i.totalCents)))
+// Ticks so a push request flips to "expired" without a reload.
+const clock = ref(Date.now())
+const ticker = setInterval(() => { clock.value = Date.now() }, 15_000)
+onUnmounted(() => clearInterval(ticker))
+const pushPhone = ref('')
+const time = new Intl.DateTimeFormat('es-MX', { timeStyle: 'short' })
+const masked = (phone: string) => `${phone.slice(0, 2)} •••• ${phone.slice(-4)}`
+const push = computed(() => selected.value?.lastPush ?? null)
+const pushLive = computed(() => push.value?.status === 'pending' && push.value.expiresAt.toMillis() > clock.value)
 const hasLiveQr = computed(() => (selected.value?.activeCharge?.expiresAt.toMillis() ?? 0) > Date.now() + 5 * 60_000)
 const chargeable = computed(() => !!selected.value && selected.value.paidCents < selected.value.totalCents
   && !selected.value.cancel && (!selected.value.cfdi || selected.value.cfdi.status === 'valid'))
@@ -91,24 +101,39 @@ const charge = (id: string) => run(async () => {
 const create = () => run(async () => {
   const totalCents = parseCents(form.value.total)
   if (totalCents === null) throw new Error('Escribe un monto válido, por ejemplo 150.00')
-  const { legalName, taxId, taxSystem, zip, use, email, concept } = form.value
+  const { legalName, taxId, taxSystem, zip, use, email, phone, concept } = form.value
   const { id, mail } = await post<{ id: string; mail: string | null }>('/invoices', {
-    customer: { legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use, ...(email.trim() ? { email } : {}) },
+    customer: {
+      legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use,
+      ...(email.trim() ? { email } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}),
+    },
     concept, totalCents,
   })
   form.value = emptyForm()
   selectedId.value = id
+  pushPhone.value = phone.trim()
   await post(`/invoices/${id}/qr`)
   if (mail === 'sent') notice.value = `Factura enviada a ${email.trim()}.`
   else if (mail) notice.value = 'La factura se creó, pero el correo no se pudo enviar. Puedes reenviarlo desde el detalle.'
 })
+
+const sendPush = (id: string) => run(async () => {
+  const number = pushPhone.value.replace(/\D/g, '')
+  if (!/^\d{10}$/.test(number)) throw new Error('Escribe un celular de 10 dígitos')
+  await post(`/invoices/${id}/push`, { phone: number })
+  notice.value = props.simulated ? 'Solicitud simulada: ningún celular la recibe.' : 'Solicitud enviada. Tu cliente la verá en la app de su banco.'
+})
+const openPanel = (id: string) => {
+  selectedId.value = id
+  pushPhone.value = invoices.value.find((i) => i.id === id)?.customer?.phone ?? ''
+}
 
 const check = (id: string) => run(async () => {
   const { recorded } = await post<{ recorded: number }>(`/invoices/${id}/sync`)
   notice.value = recorded ? 'Pago encontrado.' : 'Aún no hay pagos nuevos.'
 })
 
-const simulate = (id: string, kind: 'full' | 'partial' | 'again' | 'late') => run(async () => {
+const simulate = (id: string, kind: 'full' | 'partial' | 'again' | 'late' | 'push') => run(async () => {
   await post(`/invoices/${id}/simulate-payment`, { kind })
   notice.value = 'Pago simulado registrado.'
 })
@@ -140,6 +165,7 @@ const copy = () => run(async () => {
       <label>Uso del CFDI
         <select v-model="form.use" required><option v-for="[code, text] in uses" :key="code" :value="code">{{ code }} · {{ text }}</option></select>
       </label>
+      <label>Celular (opcional) <input v-model="form.phone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" autocomplete="off" class="num" title="10 dígitos, sin lada internacional" /></label>
       <label>Correo (opcional) <input v-model="form.email" type="email" maxlength="254" autocomplete="off" :aria-describedby="ownEmail !== null ? 'mail-rule' : undefined" />
         <small v-if="ownEmail !== null" id="mail-rule" class="muted">En esta cuenta solo puede ser tu propio correo{{ ownEmail ? ` (${ownEmail})` : '' }}.</small>
       </label>
@@ -166,6 +192,20 @@ const copy = () => run(async () => {
         <p v-if="simulated" class="sim">Simulación, no es un cobro</p>
         <p class="muted">Cobro de {{ money(selected.activeCharge.amountCents) }} · QR <code>{{ selected.activeCharge.id }}</code></p>
       </template>
+      <section v-if="chargeable || push" class="push" aria-label="Cobro al celular">
+        <h3>Cobro al celular</h3>
+        <template v-if="pushLive && push">
+          <p role="status"><strong>Esperando respuesta</strong> de {{ masked(push.phone) }} por <span class="num">{{ money(push.amountCents) }}</span> · vence a las {{ time.format(push.expiresAt.toDate()) }}</p>
+          <p class="muted">{{ simulated ? 'Simulación: ningún celular recibió la solicitud.' : 'Tu cliente la acepta en la app de su banco y el pago se concilia solo.' }}</p>
+          <button v-if="simulated" class="btn primary" :disabled="busy" @click="simulate(selected.id, 'push')">Simular que el cliente acepta</button>
+        </template>
+        <p v-else-if="push?.status === 'paid'">Pagada desde el celular {{ masked(push.phone) }}.</p>
+        <p v-else-if="push" class="muted">La solicitud a {{ masked(push.phone) }} venció sin respuesta.</p>
+        <form v-if="chargeable && !pushLive" class="pushform" @submit.prevent="sendPush(selected.id)">
+          <label>Celular del cliente <input v-model="pushPhone" type="tel" inputmode="numeric" maxlength="10" required pattern="[0-9]{10}" autocomplete="off" class="num" /></label>
+          <button class="btn" :disabled="busy">{{ push ? 'Enviar otra solicitud' : 'Enviar solicitud de pago' }}</button>
+        </form>
+      </section>
       <div class="actions">
         <button v-if="chargeable && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
         <template v-if="simulated">
@@ -198,7 +238,7 @@ const copy = () => run(async () => {
           <thead><tr><th scope="col">Folio</th><th scope="col">Cliente</th><th scope="col" class="amt">Total</th><th scope="col" class="amt">Pagado</th><th scope="col">Estado</th></tr></thead>
           <tbody>
             <tr v-for="i in shown" :key="i.id" :class="{ on: i.id === selectedId }">
-              <td class="fol"><button class="link num" :aria-label="`Ver factura ${i.folio}`" @click="selectedId = i.id">{{ i.folio }}</button></td>
+              <td class="fol"><button class="link num" :aria-label="`Ver factura ${i.folio}`" @click="openPanel(i.id)">{{ i.folio }}</button></td>
               <td class="who">{{ i.customerName }}<br><span class="muted">{{ i.concept }}</span></td>
               <td class="amt num">{{ money(i.totalCents) }}</td>
               <td class="amt num paidcol">{{ money(i.paidCents) }}</td>
@@ -224,6 +264,9 @@ legend .link { font-weight: 500; }
 .panel h2 { font-size: 1.3rem; } .qr { justify-self: center; border: 1px solid var(--line); }
 .sim { padding: .25rem .75rem; justify-self: center; font-weight: 600; color: var(--warn); background: var(--warn-bg); }
 .actions { display: grid; gap: .5rem; }
+.push { display: grid; gap: .6rem; padding: .75rem; background: var(--bg); }
+.push h3 { font-size: 1rem; }
+.pushform { display: grid; gap: .5rem; }
 .list { background: var(--card); border: 1px solid var(--line); }
 .empty { padding: 2.5rem 1.25rem; display: grid; gap: .5rem; }
 .filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); }

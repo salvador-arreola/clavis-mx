@@ -56,6 +56,51 @@ def simulate(qr_id: str, amount: float | None = None, webhook: bool = True):
     return {"transactionId": tx, "webhook": res.status_code, "body": res.text}
 
 
+pushes: dict[str, dict] = {}
+
+
+@app.post("/codi/pn")
+def create_push(body: dict = Body()):
+    if body.get("expiration", 360) < 360 or len(str(body.get("phoneNumber", ""))) != 10:
+        raise HTTPException(400)
+    tx = "PN" + secrets.token_hex(12).upper()
+    pushes[tx] = {**body, "status": "PENDING"}
+    return {"transactionId": tx, "codiId": secrets.token_hex(10)}
+
+
+@app.get("/transaction/{tx}")
+def get_transaction(tx: str):
+    push = pushes.get(tx)
+    if not push or push["status"] != "PAID":
+        raise HTTPException(404)
+    return push["transaction"]
+
+
+@app.post("/simulate-push/{tx}")
+def simulate_push(tx: str, webhook: bool = True):
+    """The payer accepts the request in their bank app."""
+    if tx not in pushes:
+        raise HTTPException(404)
+    push, when = pushes[tx], int(time.time())
+    meta = {"trackingKey": secrets.token_hex(5), "clabe": "012180001234567897", "bankCode": 40012, "accountType": 40,
+            "externalMetadata": push.get("metadata", {})}
+    push.update(status="PAID", transaction={
+        "id": tx, "status": "PAID", "amount": push["amount"] + 2.5,
+        "amountBreakdown": {"base": push["amount"], "tip": 0, "fee": 2.5}, "paymentMethod": "CODI",
+        "payableType": "API_CODI_PN", "datePaid": when, "metadata": meta})
+    if not webhook:
+        return {"transactionId": tx}
+    payload = json.dumps({"type": "codi.pn.payment_received", "transactionId": tx, "amount": push["amount"],
+                          "concept": push.get("concept"), "numRef": push.get("numRef"), "datePaid": when,
+                          "metadata": meta})
+    msg, sent = "msg_" + secrets.token_hex(8), datetime.now(timezone.utc)
+    headers = {
+        "content-type": "application/json", "webhook-id": msg, "webhook-timestamp": str(int(sent.timestamp())),
+        "webhook-signature": Webhook(os.environ["PEY_WEBHOOK_SECRET"]).sign(msg, sent, payload)}
+    res = httpx.post(os.environ["WEBHOOK_URL"], content=payload, headers=headers, timeout=30)
+    return {"transactionId": tx, "webhook": res.status_code, "body": res.text}
+
+
 @app.post("/emails")
 def send_email(body: dict = Body()):
     """Resend stand-in: keeps messages in memory. GET /emails lists them, newest first."""

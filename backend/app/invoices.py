@@ -31,6 +31,7 @@ class Customer(BaseModel):
     zip: str = Field(pattern=r"^[0-9]{5}$")
     use: Use
     email: str | None = Field(default=None, max_length=254, pattern=EMAIL)
+    phone: str | None = Field(default=None, pattern=r"^[0-9]{10}$")  # for CoDi push requests
 
 
 class NewInvoice(BaseModel):
@@ -43,6 +44,10 @@ class NewInvoice(BaseModel):
 class Resend(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     email: str | None = Field(default=None, max_length=254, pattern=EMAIL)  # new address, or keep the one on file
+
+
+class Push(BaseModel):
+    phone: str | None = Field(default=None, pattern=r"^[0-9]{10}$")  # new number, or keep the one on file
 
 
 class Refund(BaseModel):
@@ -78,7 +83,7 @@ def _pey_failure(error: pey.PeyError) -> HTTPException:
 
 
 class Simulation(BaseModel):
-    kind: Literal["full", "partial", "again", "late"] = "full"
+    kind: Literal["full", "partial", "again", "late", "push"] = "full"
 
 
 def _simulated_qr() -> dict:
@@ -137,6 +142,46 @@ def create_qr(invoice_id: str, access: Access = Depends(can_invoice)):
     return {"qrString": charge["qrString"], "amountCents": charge["amountCents"], "expiresAt": charge["expiresAt"]}
 
 
+@router.post("/invoices/{invoice_id}/push")
+def send_push(invoice_id: str, body: Push, access: Access = Depends(can_invoice)):
+    """Send a CoDi payment request to the customer's phone, for the remaining balance."""
+    try:
+        phone = body.phone or (store.get_invoice(access.bid, invoice_id).get("customer") or {}).get("phone")
+        if not phone:
+            raise HTTPException(422, "Escribe el celular del cliente (10 dígitos)")
+        invoice = store.begin_push(access.bid, invoice_id, phone, demo=access.role == "demo")
+    except store.NotFound:
+        raise HTTPException(404, "Factura no encontrada")
+    except store.Conflict as e:
+        raise HTTPException(409, str(e))
+    except store.QuotaExceeded:
+        raise HTTPException(429, "Límite de la cuenta demo alcanzado")
+    amount = invoice["totalCents"] - invoice["paidCents"]
+    try:
+        if access.role == "sandbox":
+            transaction_id = "SIMPN-" + secrets.token_hex(8)  # no request reaches any phone
+        else:
+            transaction_id = pey.create_push(
+                amount_cents=amount, phone=phone, concept=invoice["concept"], expiration=store.PUSH_SECONDS,
+                num_ref=str(invoice["folio"]), metadata={"bid": access.bid, "invoiceId": invoice_id})
+    except pey.PeyError as e:
+        store.release_push(access.bid, invoice_id)
+        raise _pey_failure(e)
+    push = store.finish_push(access.bid, invoice_id, transaction_id, phone, amount)
+    return {"amountCents": amount, "expiresAt": push["expiresAt"]}
+
+
+def _charge_transactions(bid: str, invoice_id: str):
+    for qr_id in store.invoice_charges(bid, invoice_id, "qr"):
+        yield qr_id, pey.qr_transactions(qr_id)
+    for push_id in store.invoice_charges(bid, invoice_id, "push"):
+        try:
+            yield push_id, [pey.transaction(push_id)]
+        except pey.PeyError as e:
+            if e.status != 404:  # not paid yet
+                raise
+
+
 @router.post("/invoices/{invoice_id}/sync")
 def sync(invoice_id: str, access: Access = Depends(can_charge)):
     """Ask pey directly, in case a webhook did not arrive."""
@@ -146,13 +191,13 @@ def sync(invoice_id: str, access: Access = Depends(can_charge)):
         raise HTTPException(404, "Factura no encontrada")
     recorded = 0
     try:
-        for qr_id in store.invoice_charge_ids(access.bid, invoice_id):
-            for tx in pey.qr_transactions(qr_id):
+        for charge_id, txs in _charge_transactions(access.bid, invoice_id):
+            for tx in txs:
                 if tx.get("status") != "PAID":
                     continue
                 meta = tx.get("metadata") or {}
                 recorded += store.record_payment(
-                    transaction_id=tx["id"], qr_id=qr_id, amount_cents=store.to_cents(tx["amount"]),
+                    transaction_id=tx["id"], charge_id=charge_id, amount_cents=store.to_cents(pey.base_amount(tx)),
                     date_paid=tx.get("datePaid"), tracking_key=meta.get("trackingKey"),
                     metadata=meta.get("externalMetadata"), source="sync", payer=meta,
                 ).result == "recorded"
