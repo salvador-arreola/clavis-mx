@@ -39,6 +39,11 @@ class NewInvoice(BaseModel):
     totalCents: int = Field(strict=True, ge=1, le=100_000_000)
 
 
+class Refund(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    trackingKey: str = Field(pattern=r"^[A-Za-z0-9]{1,30}$")  # SPEI clave de rastreo
+
+
 class Cancellation(BaseModel):
     motive: Literal["02", "03"]  # errors without a replacement; the sale did not happen
 
@@ -170,6 +175,17 @@ def cancel(invoice_id: str, body: Cancellation, access: Access = Depends(can_inv
         if e.rejected and e.message:
             raise HTTPException(422, f"El SAT o el PAC rechazaron la cancelación: {e.message}")
         raise _cfdi_failure(e)
+
+
+@router.post("/payments/{payment_id}/refund")
+def register_refund(payment_id: str, body: Refund, access: Access = Depends(can_invoice)):
+    """The business sends the money from its bank; Clavis keeps the SPEI tracking key as proof."""
+    try:
+        return {"refund": store.register_refund(access.bid, payment_id, body.trackingKey.upper())}
+    except store.NotFound:
+        raise HTTPException(404, "Pago no encontrado")
+    except store.Conflict as e:
+        raise HTTPException(409, str(e))
 
 
 @router.post("/invoices/{invoice_id}/cfdi/refresh")

@@ -49,7 +49,15 @@ The form's "Usar cliente de prueba del SAT" link fills in SAT's test taxpayer.
 
 The flow: the invoice is stamped (PPD, payment form 99) before it is saved, so one the SAT rejects is never charged.
 Each payment then gets its payment complement, oldest first, keyed by the pey transaction so retries never stamp twice.
-Only unpaid invoices can be canceled; money that arrives afterwards is set aside for a refund, made from the bank.
+Only unpaid invoices can be canceled.
+
+## Refunds
+
+pey cannot send money back: a settled CoDi transfer is final and refunds go out from the business's own bank. Two cases
+are set aside as "por devolver": a payment on a canceled invoice, and the excess of an overpayment (the part beyond the
+balance, which never entered a payment complement). The dashboard shows the payer's CLABE and bank from the webhook and
+the amount; after the SPEI transfer, its tracking key is registered and the refund shows as sent, with a link to
+Banxico's CEP. Refunding an overpayment brings the invoice back to its total.
 
 ## Tests
 

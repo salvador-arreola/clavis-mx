@@ -230,19 +230,53 @@ def record_payment(*, transaction_id: str, qr_id: str, amount_cents: int, date_p
         if invoice.get("cancel"):
             # A QR cannot be revoked: money that arrives after a cancellation goes back to the payer.
             tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": 0, "rep": None,
-                                "refund": {"status": "due", "amountCents": amount_cents}})
+                                "refund": {"status": "due", "amountCents": amount_cents, "reason": "canceled"}})
             tx.update(ref, {"refundDueCents": firestore.Increment(amount_cents), "activeCharge": None})
             return Recorded("recorded", bid, invoice_id)
         total = invoice["totalCents"]
         applied = max(0, min(amount_cents, total - invoice["paidCents"]))
         paid = invoice["paidCents"] + amount_cents
         status = "partial" if paid < total else "paid" if paid == total else "overpaid"
-        # Only the part that settles the balance gets a payment complement.
+        # Only the part that settles the balance gets a payment complement; the excess goes back.
         needs_rep = applied > 0 and bool(invoice.get("cfdi"))
+        excess = amount_cents - applied
         tx.create(pay_ref, {**payment, "invoiceId": invoice_id, "appliedCents": applied,
-                            "rep": {"status": "queued"} if needs_rep else None})
-        tx.update(ref, {"paidCents": paid, "status": status, "activeCharge": None, "lastPaidAt": payment["paidAt"]})
+                            "rep": {"status": "queued"} if needs_rep else None,
+                            **({"refund": {"status": "due", "amountCents": excess, "reason": "overpaid"}} if excess else {})})
+        tx.update(ref, {"paidCents": paid, "status": status, "activeCharge": None, "lastPaidAt": payment["paidAt"],
+                        **({"refundDueCents": firestore.Increment(excess)} if excess else {})})
         return Recorded("recorded", bid, invoice_id)
+
+    return run(client.transaction())
+
+
+def register_refund(bid: str, payment_id: str, tracking_key: str) -> dict:
+    """Record a refund the business already sent from its bank. pey cannot send money back."""
+    client = db()
+    pay_ref = _business(bid).collection("payments").document(payment_id)
+
+    @firestore.transactional
+    def run(tx):
+        snap = pay_ref.get(transaction=tx)
+        if not snap.exists:
+            raise NotFound
+        payment = snap.to_dict()
+        refund = payment.get("refund") or {}
+        if refund.get("status") != "due":
+            raise Conflict("Este pago no tiene una devolución pendiente")
+        ref = _invoice(bid, payment["invoiceId"])
+        invoice = ref.get(transaction=tx).to_dict()
+        amount = refund["amountCents"]
+        update: dict = {"refundDueCents": firestore.Increment(-amount), "refundedCents": firestore.Increment(amount)}
+        if refund.get("reason") == "overpaid":
+            # The excess was counted as paid; a late payment on a canceled invoice never was.
+            paid = invoice["paidCents"] - amount
+            update |= {"paidCents": paid, "status": "partial" if paid < invoice["totalCents"]
+                       else "paid" if paid == invoice["totalCents"] else "overpaid"}
+        done = {**refund, "status": "sent", "trackingKey": tracking_key, "sentAt": now()}
+        tx.update(pay_ref, {"refund": done})
+        tx.update(ref, update)
+        return done
 
     return run(client.transaction())
 
