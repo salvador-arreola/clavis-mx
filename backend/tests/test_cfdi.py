@@ -158,7 +158,7 @@ def test_late_payment_on_a_canceled_invoice_is_set_aside_for_refund(api, fapi):
     api.post(f"/api/invoices/{iid}/cancel", json={"motive": "02"})
     assert send(api, event(q, 150)).json() == {"result": "recorded"}
     [payment] = payments(api, iid)
-    assert payment["refund"] == {"status": "due", "amountCents": 15000} and payment["rep"] is None
+    assert payment["refund"] == {"status": "due", "amountCents": 15000, "reason": "canceled"} and payment["rep"] is None
     invoice = inv(api, iid)
     assert invoice["paidCents"] == 0 and invoice["refundDueCents"] == 15000 and invoice["status"] == "canceled"
     assert "create_payment_complement" not in fapi.calls

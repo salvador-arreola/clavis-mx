@@ -154,7 +154,7 @@ const copy = () => run(async () => {
       <h2>Factura {{ selected.folio }} · <span role="status">{{ selected.cancel && selected.status !== 'canceled' ? 'Cancelando' : statusLabel[selected.status] }}</span></h2>
       <p>{{ selected.customerName }}<br><span class="muted">{{ selected.concept }}</span></p>
       <p><strong class="num">{{ money(selected.paidCents) }}</strong> de <span class="num">{{ money(selected.totalCents) }}</span></p>
-      <p v-if="selected.refundDueCents" class="error"><strong class="num">{{ money(selected.refundDueCents) }}</strong> por devolver: llegó después de cancelar. Devuélvelo desde tu banca a la cuenta que pagó.</p>
+      <p v-if="selected.refundDueCents" class="error"><strong class="num">{{ money(selected.refundDueCents) }}</strong> por devolver. Abajo están los datos para la transferencia.</p>
       <template v-if="selected.activeCharge">
         <QrCode class="qr" :value="selected.activeCharge.qrString" :label="simulated ? 'QR de simulación, no es un cobro' : undefined" />
         <p v-if="simulated" class="sim">Simulación, no es un cobro</p>

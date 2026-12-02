@@ -37,7 +37,9 @@ def simulate(qr_id: str, amount: float | None = None, webhook: bool = True):
     paid = amount if amount is not None else qr["amount"]
     tx = "TX" + secrets.token_hex(12).upper()
     when = int(time.time())
-    meta = {"trackingKey": secrets.token_hex(5), "externalMetadata": qr.get("metadata", {})}
+    # Like pey, the payer's account comes in the metadata.
+    meta = {"trackingKey": secrets.token_hex(5), "clabe": "012180001234567897", "bankCode": 40012, "accountType": 40,
+            "externalMetadata": qr.get("metadata", {})}
     qr["transactions"].insert(0, {
         "id": tx, "status": "PAID", "amount": paid, "paymentMethod": "CODI", "datePaid": when, "metadata": meta})
     if not webhook:

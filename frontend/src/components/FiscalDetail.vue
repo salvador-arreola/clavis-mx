@@ -7,14 +7,23 @@ import { api, download } from '../lib/session'
 
 export interface Cfdi { id: string; status: string; uuid: string | null; series: string | null; folio: number | null; cancellationStatus?: string }
 interface Payment {
-  id: string; amountCents: number; appliedCents: number; paidAt: Timestamp; source: string
+  id: string; amountCents: number; appliedCents: number; paidAt: Timestamp; source: string; trackingKey: string | null
   rep: (Partial<Cfdi> & { status: string; error?: string }) | null
-  refund?: { status: string; amountCents: number }
+  refund?: { status: 'due' | 'sent'; amountCents: number; reason: 'canceled' | 'overpaid'; trackingKey?: string; sentAt?: Timestamp }
+  payer?: { clabe?: string; bankCode?: number | string } | null
+}
+
+// First three digits of a CLABE identify the bank (Banxico's SPEI participants, the common ones).
+const banks: Record<string, string> = {
+  '002': 'Banamex', '012': 'BBVA', '014': 'Santander', '021': 'HSBC', '030': 'BanBajío', '036': 'Inbursa',
+  '042': 'Mifel', '044': 'Scotiabank', '058': 'Banregio', '059': 'Invex', '062': 'Afirme', '072': 'Banorte',
+  '106': 'Bank of America', '127': 'Banco Azteca', '130': 'Compartamos', '137': 'BanCoppel', '638': 'Nu México',
+  '646': 'STP', '722': 'Mercado Pago',
 }
 
 const props = defineProps<{
   bid: string
-  invoice: { id: string; paidCents: number; cfdi?: Cfdi | null; cancel?: { status: string } | null }
+  invoice: { id: string; folio: number; paidCents: number; cfdi?: Cfdi | null; cancel?: { status: string } | null }
 }>()
 
 const payments = ref<Payment[]>([])
@@ -23,6 +32,7 @@ const notice = ref('')
 const busy = ref(false)
 const confirming = ref(false)
 const motive = ref<'02' | '03'>('03')
+const trackingKeys = ref<Record<string, string>>({})
 const date = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
 
 const cfdi = computed(() => props.invoice.cfdi)
@@ -78,7 +88,7 @@ const confirmCancel = () => run(async () => {
 })
 
 function repText(p: Payment) {
-  if (p.refund) return `Llegó después de cancelar: ${money(p.refund.amountCents)} por devolver`
+  if (p.refund?.reason === 'canceled') return 'Llegó después de cancelar: no se concilia ni lleva complemento'
   if (!p.rep) return p.appliedCents === 0 ? 'Pago de más: sin complemento' : 'Sin complemento'
   switch (p.rep.status) {
     case 'valid': return `Complemento ${name(p.rep)}`
@@ -87,6 +97,24 @@ function repText(p: Payment) {
     default: return 'Complemento en proceso…'
   }
 }
+
+const bank = (p: Payment) => {
+  const clabe = p.payer?.clabe
+  return clabe ? banks[clabe.slice(0, 3)] ?? `Banco con clave ${clabe.slice(0, 3)}` : ''
+}
+const refundReason = (p: Payment) => p.refund?.reason === 'overpaid' ? 'Pagado de más' : 'Pagado después de cancelar'
+
+const copyClabe = (clabe: string) => run(async () => {
+  await navigator.clipboard.writeText(clabe)
+  notice.value = 'CLABE copiada.'
+})
+const registerRefund = (p: Payment) => run(async () => {
+  await api(`/payments/${p.id}/refund`, {
+    method: 'POST', body: JSON.stringify({ trackingKey: (trackingKeys.value[p.id] ?? '').trim() }),
+    headers: { 'Content-Type': 'application/json' },
+  })
+  notice.value = 'Devolución registrada.'
+})
 </script>
 
 <template>
@@ -111,6 +139,32 @@ function repText(p: Payment) {
         <div v-if="downloadable(p.rep)" class="files">
           <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.pdf`)">PDF</button>
           <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.xml`)">XML</button>
+        </div>
+        <div v-if="p.refund?.status === 'due'" class="refund">
+          <p><strong>{{ refundReason(p) }}: devuelve {{ money(p.refund.amountCents) }}</strong></p>
+          <p class="muted">pey no puede regresar el dinero: haz una transferencia SPEI desde tu banca y registra aquí su clave de rastreo.</p>
+          <dl class="spei">
+            <template v-if="p.payer?.clabe">
+              <dt>CLABE de origen</dt>
+              <dd><code>{{ p.payer.clabe }}</code> <button class="link" type="button" @click="copyClabe(p.payer.clabe)">Copiar</button></dd>
+              <dt>Banco</dt><dd>{{ bank(p) }}</dd>
+            </template>
+            <template v-else><dt>Cuenta de origen</dt><dd>pey no la envió: búscala en tu banco con la clave de rastreo del pago.</dd></template>
+            <dt>Monto</dt><dd class="num">{{ money(p.refund.amountCents) }}</dd>
+            <dt>Concepto sugerido</dt><dd>Devolución factura {{ invoice.folio }}</dd>
+            <template v-if="p.trackingKey"><dt>Rastreo del pago original</dt><dd><code>{{ p.trackingKey }}</code></dd></template>
+          </dl>
+          <form class="send" @submit.prevent="registerRefund(p)">
+            <label>Clave de rastreo de tu transferencia
+              <input v-model="trackingKeys[p.id]" required maxlength="30" pattern="[A-Za-z0-9]{1,30}" title="Solo letras y números, hasta 30" autocomplete="off" class="num caps" />
+            </label>
+            <button class="btn primary" :disabled="busy">Registrar devolución</button>
+          </form>
+        </div>
+        <div v-else-if="p.refund?.status === 'sent'" class="refund done">
+          <p><strong>Devuelto {{ money(p.refund.amountCents) }}</strong> <span class="muted">· {{ p.refund.sentAt ? date.format(p.refund.sentAt.toDate()) : '' }}</span></p>
+          <p>Clave de rastreo <code>{{ p.refund.trackingKey }}</code></p>
+          <p><a href="https://www.banxico.org.mx/cep/" target="_blank" rel="noopener">Consultar el comprobante en el CEP de Banxico</a></p>
         </div>
       </li>
     </ol>
@@ -152,4 +206,11 @@ h3 { font-size: 1rem; }
 .pays { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
 .pays li { display: grid; gap: .35rem; padding: .75rem; background: var(--bg); }
 .cancel { display: grid; gap: .75rem; padding: .75rem; background: var(--wash); }
+.refund { display: grid; gap: .5rem; padding: .75rem; background: var(--warn-bg); }
+.refund.done { background: var(--paid-bg); }
+.refund code { font-family: var(--mono); overflow-wrap: anywhere; }
+.spei { display: grid; gap: .1rem; margin: 0; }
+.spei dt { color: var(--muted); font-size: .875rem; } .spei dd { margin: 0 0 .4rem; min-width: 0; }
+.send { display: grid; gap: .5rem; }
+.caps { text-transform: uppercase; }
 </style>
