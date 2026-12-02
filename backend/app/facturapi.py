@@ -121,3 +121,8 @@ def cancel_invoice(invoice_id: str, motive: str) -> dict:
 
 def download(invoice_id: str, fmt: str) -> bytes:
     return _request("GET", f"/invoices/{invoice_id}/{fmt}", raw=True).content
+
+
+def download_cancellation(invoice_id: str, fmt: str) -> bytes:
+    """The SAT's acknowledgment that the invoice was canceled."""
+    return _request("GET", f"/invoices/{invoice_id}/cancellation_receipt/{fmt}", raw=True).content

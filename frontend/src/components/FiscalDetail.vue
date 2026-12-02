@@ -27,7 +27,7 @@ const props = defineProps<{
   bid: string
   invoice: {
     id: string; folio: number; paidCents: number; cfdi?: Cfdi | null; cancel?: { status: string } | null
-    customer?: { email?: string }; mail?: Mail | null
+    customer?: { email?: string }; mail?: Mail | null; cancelMail?: Mail | null
   }
   ownEmail: string | null
 }>()
@@ -53,7 +53,8 @@ const cfdiLabel = computed(() => {
 const downloadable = (doc?: Partial<Cfdi> | null) => !!doc && (doc.status === 'valid' || doc.status === 'canceled')
 const canCancel = computed(() => cfdi.value?.status === 'valid' && !cancel.value && props.invoice.paidCents === 0)
 const needsRefresh = computed(() => cfdi.value?.status === 'pending' || ['requested', 'pending', 'verifying'].includes(cancel.value?.status ?? '')
-  || payments.value.some((p) => ['queued', 'failed', 'pending'].includes(p.rep?.status ?? '')))
+  || payments.value.some((p) => ['queued', 'failed', 'pending'].includes(p.rep?.status ?? ''))
+  || props.invoice.cancelMail?.status === 'failed')
 
 let stop: Unsubscribe | undefined
 watch(() => props.invoice.id, (id) => {
@@ -151,9 +152,10 @@ const registerRefund = (p: Payment) => run(async () => {
     </template>
     <p v-else class="muted">Esta factura se creó antes de la facturación electrónica.</p>
 
-    <template v-if="canEmail || invoice.mail">
+    <template v-if="canEmail || invoice.mail || invoice.cancelMail">
       <h3>Correo al cliente</h3>
       <p v-if="invoice.mail" :class="{ error: invoice.mail.status === 'failed' }">{{ mailText(invoice.mail) }}</p>
+      <p v-if="invoice.cancelMail" :class="{ error: invoice.cancelMail.status === 'failed' }">Aviso de cancelación: {{ mailText(invoice.cancelMail) }}</p>
       <p v-else class="muted">Sin enviar. El correo lleva la factura y el enlace para pagarla con CoDi.</p>
       <form v-if="canEmail" class="mail" @submit.prevent="sendEmail">
         <label>Correo <input v-model="mailTo" type="email" required maxlength="254" autocomplete="off" /></label>

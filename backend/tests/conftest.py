@@ -70,9 +70,15 @@ def fapi(monkeypatch):
         check_fail("download")
         return (b"%PDF-1.4 " if fmt == "pdf" else b"<cfdi/> ") + invoice_id.encode()
 
+    def download_cancellation(invoice_id, fmt):
+        check_fail("download_cancellation")
+        if state.docs[invoice_id]["status"] != "canceled":
+            raise FacturapiError(404, "not_found")
+        return (b"%PDF-1.4 acuse " if fmt == "pdf" else b"<Acuse/> ") + invoice_id.encode()
+
     for name, fn in [("create_invoice", create_invoice), ("create_payment_complement", create_payment_complement),
                      ("find", find), ("get_invoice", get_invoice), ("cancel_invoice", cancel_invoice),
-                     ("download", download)]:
+                     ("download", download), ("download_cancellation", download_cancellation)]:
         monkeypatch.setattr(facturapi, name, fn)
     return state
 

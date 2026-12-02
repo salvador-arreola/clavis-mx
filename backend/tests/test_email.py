@@ -122,3 +122,37 @@ def test_paid_invoice_email_has_no_pay_button(api, outbox):
     api.post(f"/api/invoices/{iid}/email", json={"email": "cliente@example.com"})
     assert "Pagar" not in outbox.sent[0].html and "Saldo pendiente" in outbox.sent[0].html
     assert store.get_invoice(api.bid, iid)["mailCount"] == 1
+
+
+def test_cancellation_email_with_the_sat_acknowledgment(api, outbox):
+    iid = create(api)
+    api.post(f"/api/invoices/{iid}/cancel", json={"motive": "03"})
+    mail = outbox.sent[1]
+    assert mail.subject == "Factura F-1 cancelada" and mail.to == "cliente@example.com"
+    assert mail.files == ["acuse-cancelacion-F-1.pdf", "acuse-cancelacion-F-1.xml"]
+    assert "la venta no se realizó" in mail.html and "no pagues" in mail.html and "Pagar" not in mail.html
+    assert mail.key == f"cancel/{api.bid}/{iid}" and inv(api, iid)["cancelMail"]["status"] == "sent"
+
+
+def test_cancellation_email_waits_for_the_customer_to_accept(api, outbox, fapi):
+    fapi.cancel_mode = "pending"
+    iid = create(api)
+    api.post(f"/api/invoices/{iid}/cancel", json={"motive": "02"})
+    assert len(outbox.sent) == 1 and "cancelMail" not in inv(api, iid)
+    fapi.docs[inv(api, iid)["cfdi"]["id"]].update(status="canceled", cancellationStatus="accepted")
+    api.post(f"/api/invoices/{iid}/cfdi/refresh")
+    assert outbox.sent[1].subject == "Factura F-1 cancelada" and "se emitió con errores" in outbox.sent[1].html
+    api.post(f"/api/invoices/{iid}/cfdi/refresh")
+    assert len(outbox.sent) == 2
+
+
+def test_cancellation_without_email_or_with_a_failure(api, outbox):
+    quiet = create(api, customer=CUSTOMER)
+    api.post(f"/api/invoices/{quiet}/cancel", json={"motive": "03"})
+    assert outbox.sent == []
+    iid = create(api)
+    outbox.fail = MailError(503)
+    assert api.post(f"/api/invoices/{iid}/cancel", json={"motive": "03"}).status_code == 200
+    assert inv(api, iid)["status"] == "canceled" and inv(api, iid)["cancelMail"]["status"] == "failed"
+    api.post(f"/api/invoices/{iid}/cfdi/refresh")
+    assert inv(api, iid)["cancelMail"]["status"] == "sent" and outbox.sent[-1].subject.endswith("cancelada")

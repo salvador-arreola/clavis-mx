@@ -360,6 +360,10 @@ def set_mail(bid: str, invoice_id: str, mail: dict) -> None:
     _invoice(bid, invoice_id).update({"mail": mail})
 
 
+def set_cancel_mail(bid: str, invoice_id: str, mail: dict) -> None:
+    _invoice(bid, invoice_id).update({"cancelMail": mail})
+
+
 def set_payment_mail(bid: str, payment_id: str, mail: dict) -> None:
     _business(bid).collection("payments").document(payment_id).update({"mail": mail})
 
