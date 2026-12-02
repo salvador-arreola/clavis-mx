@@ -19,7 +19,7 @@ def _request(method: str, path: str, **kwargs) -> dict:
     key = os.getenv("PEY_API_KEY")
     if not key:
         log.error("PEY_API_KEY is not set")
-        raise PeyError(None)
+        raise PeyError(401)
     base = os.getenv("PEY_BASE_URL", "https://api.pey.mx")
     try:
         res = httpx.request(

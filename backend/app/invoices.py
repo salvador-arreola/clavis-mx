@@ -43,16 +43,27 @@ class Cancellation(BaseModel):
     motive: Literal["02", "03"]  # errors without a replacement; the sale did not happen
 
 
+# Provider failures answer 503, never 502 or 504: Cloudflare replaces those with its own page,
+# and the dashboard would lose the message.
+NOT_CONFIGURED = (401, 403)
+
+
 def _cfdi_failure(error: facturapi.FacturapiError) -> HTTPException:
     if error.rejected and error.message:
         return HTTPException(422, f"El SAT o el PAC rechazaron la factura: {error.message}")
-    return HTTPException(502, "No pudimos comunicarnos con el servicio de facturación. Intenta en un momento.")
+    if error.status in NOT_CONFIGURED:
+        log.error("Facturapi refused the key (%s)", error.status)
+        return HTTPException(503, "La facturación no está configurada: el PAC rechazó la llave de Clavis.")
+    return HTTPException(503, "No pudimos comunicarnos con el servicio de facturación. Intenta en un momento.")
 
 
 def _pey_failure(error: pey.PeyError) -> HTTPException:
+    if error.status in NOT_CONFIGURED:
+        log.error("pey refused the key (%s)", error.status)
+        return HTTPException(503, "El cobro no está configurado: pey rechazó la llave de Clavis.")
     if error.status in (429, 503):
         return HTTPException(503, "El servicio de cobro está ocupado. Intenta en un momento.")
-    return HTTPException(502, "No pudimos comunicarnos con el servicio de cobro.")
+    return HTTPException(503, "No pudimos comunicarnos con el servicio de cobro. Intenta en un momento.")
 
 
 class Simulation(BaseModel):

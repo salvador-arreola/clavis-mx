@@ -122,7 +122,9 @@ def test_concurrent_requests_create_one_qr(api, monkeypatch):
     assert second.status_code == 409 and len(api.calls) == 1
 
 
-@pytest.mark.parametrize("status,expected", [(429, 503), (503, 503), (400, 502), (None, 502)])
+@pytest.mark.parametrize("status,expected", [(429, "ocupado"), (503, "ocupado"), (400, "comunicarnos"),
+                                             (None, "comunicarnos"), (401, "no está configurado"),
+                                             (403, "no está configurado")])
 def test_pey_failure_releases_the_lock(api, monkeypatch, status, expected):
     iid, original = new(api), pey.create_qr
 
@@ -130,7 +132,8 @@ def test_pey_failure_releases_the_lock(api, monkeypatch, status, expected):
         raise pey.PeyError(status)
 
     monkeypatch.setattr(pey, "create_qr", fail)
-    assert api.post(f"/api/invoices/{iid}/qr").status_code == expected
+    res = api.post(f"/api/invoices/{iid}/qr")
+    assert res.status_code == 503 and expected in res.json()["detail"]
     monkeypatch.setattr(pey, "create_qr", original)
     qr(api, iid)
 

@@ -29,10 +29,10 @@ def _key() -> str:
     key = os.getenv("FACTURAPI_KEY", "")
     if not key:
         log.error("FACTURAPI_KEY is not set")
-        raise FacturapiError(None)
+        raise FacturapiError(401)
     if not key.startswith("sk_test_"):
         log.error("FACTURAPI_KEY is not a test key")
-        raise FacturapiError(None)
+        raise FacturapiError(401)
     return key
 
 

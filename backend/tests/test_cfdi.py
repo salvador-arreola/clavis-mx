@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+import pytest
+
 from app import facturapi, store
 from app.facturapi import FacturapiError
 from test_qr import api, body, event, inv, new, project, pytestmark, qr, send  # noqa: F401
@@ -35,8 +37,22 @@ def test_rejected_invoice_is_not_saved(api, fapi):
 
 def test_pac_outage_is_not_blamed_on_the_data(api, fapi):
     fapi.fail = ("create_invoice", FacturapiError(None))
-    assert api.post("/api/invoices", json=body()).status_code == 502
+    assert api.post("/api/invoices", json=body()).status_code == 503
     assert invoice_count(api) == 0
+
+
+def test_refused_pac_key_says_it_is_configuration(api, fapi):
+    fapi.fail = ("create_invoice", FacturapiError(401, "unauthorized", "Llave inválida"))
+    res = api.post("/api/invoices", json=body())
+    assert res.status_code == 503 and "no está configurada" in res.json()["detail"]
+
+
+@pytest.mark.parametrize("value", ["", "sk_live_x"])
+def test_missing_or_live_pac_key_is_configuration(monkeypatch, value):
+    monkeypatch.setenv("FACTURAPI_KEY", value)
+    with pytest.raises(FacturapiError) as e:
+        facturapi._key()
+    assert e.value.status == 401
 
 
 def test_lost_response_is_found_by_its_key(api, fapi, monkeypatch):
@@ -179,7 +195,7 @@ def test_rejected_cancellation_reopens_the_invoice(api, fapi):
 def test_failed_cancellation_is_undone(api, fapi):
     iid = new(api)
     fapi.fail = ("cancel_invoice", FacturapiError(None))
-    assert api.post(f"/api/invoices/{iid}/cancel", json={"motive": "02"}).status_code == 502
+    assert api.post(f"/api/invoices/{iid}/cancel", json={"motive": "02"}).status_code == 503
     assert inv(api, iid)["cancel"] is None
     qr(api, iid)
 
