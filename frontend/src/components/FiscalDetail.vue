@@ -5,12 +5,14 @@ import { db } from '../lib/db'
 import { money } from '../lib/money'
 import { api, download } from '../lib/session'
 
+export interface Mail { status: 'sent' | 'failed'; to: string; error?: string; at: Timestamp }
 export interface Cfdi { id: string; status: string; uuid: string | null; series: string | null; folio: number | null; cancellationStatus?: string }
 interface Payment {
   id: string; amountCents: number; appliedCents: number; paidAt: Timestamp; source: string; trackingKey: string | null
   rep: (Partial<Cfdi> & { status: string; error?: string }) | null
   refund?: { status: 'due' | 'sent'; amountCents: number; reason: 'canceled' | 'overpaid'; trackingKey?: string; sentAt?: Timestamp }
   payer?: { clabe?: string; bankCode?: number | string } | null
+  mail?: Mail | null
 }
 
 // First three digits of a CLABE identify the bank (Banxico's SPEI participants, the common ones).
@@ -23,7 +25,11 @@ const banks: Record<string, string> = {
 
 const props = defineProps<{
   bid: string
-  invoice: { id: string; folio: number; paidCents: number; cfdi?: Cfdi | null; cancel?: { status: string } | null }
+  invoice: {
+    id: string; folio: number; paidCents: number; cfdi?: Cfdi | null; cancel?: { status: string } | null
+    customer?: { email?: string }; mail?: Mail | null
+  }
+  ownEmail: string | null
 }>()
 
 const payments = ref<Payment[]>([])
@@ -33,6 +39,7 @@ const busy = ref(false)
 const confirming = ref(false)
 const motive = ref<'02' | '03'>('03')
 const trackingKeys = ref<Record<string, string>>({})
+const mailTo = ref('')
 const date = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
 
 const cfdi = computed(() => props.invoice.cfdi)
@@ -53,6 +60,7 @@ watch(() => props.invoice.id, (id) => {
   stop?.()
   payments.value = []
   confirming.value = false
+  mailTo.value = props.invoice.customer?.email ?? props.ownEmail ?? ''
   error.value = notice.value = ''
   stop = onSnapshot(
     query(collection(db, 'businesses', props.bid, 'payments'), where('invoiceId', '==', id)),
@@ -108,6 +116,19 @@ const copyClabe = (clabe: string) => run(async () => {
   await navigator.clipboard.writeText(clabe)
   notice.value = 'CLABE copiada.'
 })
+const canEmail = computed(() => cfdi.value?.status === 'valid' && !cancel.value)
+const sendEmail = () => run(async () => {
+  const email = mailTo.value.trim()
+  await api(`/invoices/${props.invoice.id}/email`, {
+    method: 'POST', body: JSON.stringify(email && email !== props.invoice.customer?.email ? { email } : {}),
+    headers: { 'Content-Type': 'application/json' },
+  })
+  notice.value = `Factura enviada a ${email}.`
+})
+const mailText = (mail: Mail) => mail.status === 'sent'
+  ? `Enviada a ${mail.to} · ${date.format(mail.at.toDate())}`
+  : `No se pudo enviar a ${mail.to}: ${mail.error ?? 'sin detalle'}`
+
 const registerRefund = (p: Payment) => run(async () => {
   await api(`/payments/${p.id}/refund`, {
     method: 'POST', body: JSON.stringify({ trackingKey: (trackingKeys.value[p.id] ?? '').trim() }),
@@ -130,12 +151,23 @@ const registerRefund = (p: Payment) => run(async () => {
     </template>
     <p v-else class="muted">Esta factura se creó antes de la facturación electrónica.</p>
 
+    <template v-if="canEmail || invoice.mail">
+      <h3>Correo al cliente</h3>
+      <p v-if="invoice.mail" :class="{ error: invoice.mail.status === 'failed' }">{{ mailText(invoice.mail) }}</p>
+      <p v-else class="muted">Sin enviar. El correo lleva la factura y el enlace para pagarla con CoDi.</p>
+      <form v-if="canEmail" class="mail" @submit.prevent="sendEmail">
+        <label>Correo <input v-model="mailTo" type="email" required maxlength="254" autocomplete="off" /></label>
+        <button class="btn" :disabled="busy">{{ invoice.mail ? 'Reenviar' : 'Enviar por correo' }}</button>
+      </form>
+    </template>
+
     <h3>Pagos y complementos</h3>
     <p v-if="!payments.length" class="muted">Sin pagos todavía. Cada pago genera su complemento de pago (REP) al instante.</p>
     <ol v-else class="pays">
       <li v-for="p in payments" :key="p.id">
         <p><strong class="num">{{ money(p.amountCents) }}</strong> <span class="muted">· {{ date.format(p.paidAt.toDate()) }}</span></p>
         <p :class="{ error: p.rep?.status === 'failed' || p.refund }">{{ repText(p) }}</p>
+        <p v-if="p.mail" class="muted" :class="{ error: p.mail.status === 'failed' }">{{ p.mail.status === 'sent' ? `Recibo enviado a ${p.mail.to}` : `El recibo no se pudo enviar: ${p.mail.error}` }}</p>
         <div v-if="downloadable(p.rep)" class="files">
           <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.pdf`)">PDF</button>
           <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.xml`)">XML</button>
@@ -211,6 +243,6 @@ h3 { font-size: 1rem; }
 .refund code { font-family: var(--mono); overflow-wrap: anywhere; }
 .spei { display: grid; gap: .1rem; margin: 0; }
 .spei dt { color: var(--muted); font-size: .875rem; } .spei dd { margin: 0 0 .4rem; min-width: 0; }
-.send { display: grid; gap: .5rem; }
+.send, .mail { display: grid; gap: .5rem; }
 .caps { text-transform: uppercase; }
 </style>

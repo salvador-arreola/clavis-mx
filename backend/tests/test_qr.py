@@ -34,8 +34,8 @@ def api(monkeypatch):
     c.bid = "b" + uuid4().hex
     c.calls = []
 
-    def as_role(role, bid=None):
-        app.dependency_overrides[current_access] = lambda: access.Access(bid or c.bid, role)
+    def as_role(role, bid=None, email=None):
+        app.dependency_overrides[current_access] = lambda: access.Access(bid or c.bid, role, email)
 
     def fake_qr(**kw):
         c.calls.append(kw)

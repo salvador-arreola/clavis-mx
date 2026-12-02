@@ -51,6 +51,16 @@ The flow: the invoice is stamped (PPD, payment form 99) before it is saved, so o
 Each payment then gets its payment complement, oldest first, keyed by the pey transaction so retries never stamp twice.
 Only unpaid invoices can be canceled.
 
+## Customer emails
+
+When an invoice has the customer's email, Clavis sends it through [Resend](https://resend.com) from its own domain:
+the invoice PDF and XML plus a button to pay it with CoDi. Each stamped payment complement goes out as a receipt with
+the remaining balance. A failed email never blocks the invoice or the payment; the detail panel shows the outcome and
+can send it again (five times per invoice), also to a new address. Only the owner can email third parties: sandboxes
+and the demo account can only email their own verified address, so a public sign-up cannot use the domain for spam.
+
+Locally, emails go to a fake Resend in the pey container: `curl localhost:9000/emails` lists them.
+
 ## Refunds
 
 pey cannot send money back: a settled CoDi transfer is final and refunds go out from the business's own bank. Two cases

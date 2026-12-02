@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from app import facturapi
+from app import facturapi, mailer
 from app.facturapi import FacturapiError
 
 
@@ -74,4 +74,24 @@ def fapi(monkeypatch):
                      ("find", find), ("get_invoice", get_invoice), ("cancel_invoice", cancel_invoice),
                      ("download", download)]:
         monkeypatch.setattr(facturapi, name, fn)
+    return state
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch):
+    """Captured emails. Set `outbox.fail` to a MailError to make the next send fail."""
+    state = SimpleNamespace(sent=[], fail=None, keys={})
+
+    def send(*, to, subject, html, text, attachments, key):
+        if state.fail:
+            error, state.fail = state.fail, None
+            raise error
+        if key in state.keys:  # Resend replays the first result for a repeated key
+            return state.keys[key]
+        state.sent.append(SimpleNamespace(to=to, subject=subject, html=html, text=text, key=key,
+                                          files=[name for name, _ in attachments]))
+        state.keys[key] = "msg_" + uuid4().hex[:8]
+        return state.keys[key]
+
+    monkeypatch.setattr(mailer, "send", send)
     return state

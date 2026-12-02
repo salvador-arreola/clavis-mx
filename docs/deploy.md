@@ -68,6 +68,10 @@ gcloud secrets add-iam-policy-binding facturapi-key --project $PROJECT \
   --member serviceAccount:$SA --role roles/secretmanager.secretAccessor
 ```
 
+Customer emails need a Resend API key, from an account where the sender's domain is verified (Resend gives the DNS
+records to add in Cloudflare). Create it the same way as `facturapi-key`, named `resend-api-key`, and grant the same
+`secretAccessor` binding.
+
 Set the real pey values later. The prompt keeps them out of the shell history, and a new revision is needed to load them:
 
 ```sh
@@ -112,9 +116,12 @@ Deploy it. `--set-env-vars` and `--set-secrets` replace the whole list: pass eve
 gcloud run deploy clavis-api --image $IMAGE --project $PROJECT --region $REGION \
   --service-account $SA --max-instances 3 --memory 512Mi \
   --set-env-vars "^;^GOOGLE_CLOUD_PROJECT=$PROJECT;OWNER_EMAILS=OWNER;DEMO_EMAIL=DEMO" \
-  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest,FACTURAPI_KEY=facturapi-key:latest \
+  --set-secrets PEY_API_KEY=pey-api-key:latest,PEY_WEBHOOK_SECRET=pey-webhook-secret:latest,FACTURAPI_KEY=facturapi-key:latest,RESEND_API_KEY=resend-api-key:latest \
   --update-labels commit-sha=$COMMIT --no-traffic --tag next
 ```
+
+Add `;MAIL_FROM=Clavis <facturas@clavis.mx>` with an address on the domain verified in Resend, and
+`;APP_URL=https://app.clavis.mx` for the payment links in emails (that is also the default).
 
 Replace `OWNER` and `DEMO` with the real emails, or leave them out: then no account can charge. To settle into a
 specific account, add `;PEY_BANK_ACCOUNT_ID=...`. The service is public because its IAM invoker check is disabled; a new
