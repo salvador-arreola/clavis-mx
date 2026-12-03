@@ -82,7 +82,8 @@ def _layout(title: str, rows: list[tuple[str, str]], paragraphs: list[str], butt
                 f'text-align:right;font-weight:600;color:#0f172a;{font}">{escape(value)}</td></tr>')
     cells = "".join(cell(k, v) for k, v in rows)
     text = "".join(f'<p style="margin:0 0 14px;font-size:15px;line-height:1.55">{escape(p)}</p>' for p in paragraphs)
-    stub = (f'<tr><td style="padding:24px 28px;background:#e6edf5;border-top:2px dashed #7f8ea1">'
+    stub = (f'<tr><td align="center" style="padding:24px 28px;background:#e6edf5;border-top:2px dashed #7f8ea1;'
+            f'text-align:center">'
             f'<a href="{escape(button[1])}" style="display:inline-block;padding:13px 22px;background:#1e3a5f;'
             f'color:#ffffff;text-decoration:none;border-radius:4px;font-family:{SANS};font-size:15px;font-weight:600">'
             f'{escape(button[0])}</a>'
