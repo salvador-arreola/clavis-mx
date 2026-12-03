@@ -210,7 +210,8 @@ cuenta:
 | [docs/pey.md](docs/pey.md) | Cobros CoDi con pey: QR, solicitudes al celular, webhooks y respaldo |
 | [docs/cfdi.md](docs/cfdi.md) | Facturas, complementos de pago, cancelación, correos y recordatorios |
 | [docs/security.md](docs/security.md) | Acceso, reglas del dinero, secretos y datos personales |
-| [docs/deploy.md](docs/deploy.md) | Cómo se despliega en Google Cloud y Firebase |
+| [docs/release.md](docs/release.md) | Releases con tags: GitHub Actions y Workload Identity, sin llaves |
+| [docs/deploy.md](docs/deploy.md) | Configuración inicial y despliegue manual en Google Cloud y Firebase |
 | [docs/third-party.md](docs/third-party.md) | Servicios, librerías y recursos de terceros |
 | [assets/brand/](assets/brand/README.md) | Logotipo y guía de uso |
 

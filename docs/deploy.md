@@ -1,5 +1,9 @@
 # Despliegue manual
 
+El camino normal a producción es un tag de release (ver [release.md](release.md)). Esta guía cubre la configuración
+inicial del proyecto y el despliegue a mano, que sigue sirviendo para las reglas de Firestore o si GitHub Actions no está
+disponible.
+
 El frontend y las reglas de Firestore van a Firebase (`clavis-mx`), y el API a Cloud Run (`clavis-api`, `us-central1`).
 Hay dos sitios de Hosting:
 
