@@ -1,0 +1,36 @@
+{
+  "brand": "Clavis",
+  "tagline": "Cada factura trae su cobro",
+  "brief": "Facturación con cobro CoDi integrado para pymes y personas que facturan en México: cada factura lleva su propio cobro y el pago se concilia solo. Debe sentirse confiable, precisa y simple, lejos de los escudos, flechas y monedas del sector.",
+  "adjectives": ["confiable", "precisa", "simple", "ágil"],
+  "criteria": "Éxito: distinta de las marcas fintech azules con flechas y escudos, reconocible a 16 px, funciona a una tinta y en negativo, y se liga al nombre (clavis = llave).",
+  "industry": "finance",
+  "mockups": ["website", "favicon-tab", "app-icon", "social", "business-card", "sticker"],
+  "nav": ["Cómo funciona", "Precios", "Entrar"],
+  "brand_color": "#1e3a5f",
+  "greyscale": false,
+  "designer": "Clavis",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Cerradura C",
+      "symbol": "clavis-symbol-navy.svg",
+      "lockup": "clavis-horizontal-navy.svg",
+      "symbol_on_tile": "clavis-symbol-white.svg",
+      "lockup_on_dark": "clavis-horizontal-white.svg",
+      "tile_color": "#1e3a5f",
+      "idea": "Una C que también es una cerradura vista de lado: el pago entra exacto.",
+      "rationale": [
+        "Una sola forma: se reconoce a 16 px como favicon e ícono de app",
+        "Doble lectura: primero una C, luego la cerradura; liga con clavis, «llave» en latín",
+        "Construida con dos círculos y una ranura recta; versión para tamaños chicos y versión en negativo más delgada"
+      ]
+    }
+  ],
+  "recommendation": "Cerradura C en azul marino #1e3a5f con IBM Plex Sans SemiBold: el color y la tipografía que ya usa la app.",
+  "next_steps": [
+    "Aplicar el símbolo y el favicon en la app y la landing",
+    "Búsqueda profesional de marca antes de registrarla",
+    "Plantillas para redes y la presentación del hackatón"
+  ]
+}
