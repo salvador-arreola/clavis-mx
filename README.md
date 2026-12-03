@@ -79,6 +79,19 @@ and the demo account can only email their own verified address, so a public sign
 
 Locally, emails go to a fake Resend in the pey container: `curl localhost:9000/emails` lists them.
 
+## Payment reminders
+
+Invoices with a balance get an email the day before their due date, and an email plus a CoDi push request 1, 3 and 7
+days after it. Cloud Scheduler calls `POST /api/jobs/reminders` Monday to Saturday at 10:00 Mexico City (a step that
+falls on a Sunday goes out on Monday; after missed runs only the latest step goes out). The call carries a
+Google-signed OIDC token for `JOB_SERVICE_ACCOUNT` and `JOB_AUDIENCE`. Each step is claimed in a transaction first,
+so it is sent once. The panel shows the history and the next reminder, can turn them off per invoice, and can send
+one now (five per invoice). A push still waiting for an answer is not repeated. Run the job locally with:
+
+```sh
+docker compose exec api python -c "from app import reminders; print(reminders.run())"
+```
+
 ## Refunds
 
 pey cannot send money back: a settled CoDi transfer is final and refunds go out from the business's own bank. Two cases

@@ -5,7 +5,7 @@ payment, and the dashboard can send it again.
 """
 import logging
 import os
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 from html import escape
 
 from . import facturapi, mailer, store
@@ -50,8 +50,13 @@ def _pay_url(invoice: dict) -> str:
     return f"{os.getenv('APP_URL', 'https://app.clavis.mx')}/pagar/{invoice['payToken']}"
 
 
+FOOTER = {True: "Los comprobantes van adjuntos en PDF y XML. Se timbraron en el modo de pruebas del PAC y no tienen "
+                "validez fiscal.",
+          False: "Las facturas de Clavis se timbran en el modo de pruebas del PAC y no tienen validez fiscal."}
+
+
 def _layout(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button: tuple[str, str] | None,
-            sandbox: bool) -> str:
+            sandbox: bool, attached: bool = True) -> str:
     """Plain table layout with inline styles, which is what email clients render reliably. All input escaped."""
     cells = "".join(
         f'<tr><td style="padding:6px 0;color:#475569">{escape(k)}</td>'
@@ -68,18 +73,16 @@ def _layout(title: str, rows: list[tuple[str, str]], paragraphs: list[str], butt
         f'<p style="margin:0 0 18px;font-weight:700;color:#1e3a5f">Clavis</p>{note}'
         f'<h1 style="margin:0 0 16px;font-size:20px">{escape(title)}</h1>{text}'
         f'<table style="width:100%;border-collapse:collapse;margin:8px 0">{cells}</table>{cta}'
-        '<p style="margin:18px 0 0;font-size:12px;color:#475569">Los comprobantes van adjuntos en PDF y XML. '
-        'Se timbraron en el modo de pruebas del PAC y no tienen validez fiscal.</p></div></div>')
+        f'<p style="margin:18px 0 0;font-size:12px;color:#475569">{FOOTER[attached]}</p></div></div>')
 
 
 def _text(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button: tuple[str, str] | None,
-          sandbox: bool) -> str:
+          sandbox: bool, attached: bool = True) -> str:
     lines = (["Espacio de prueba: el cobro es simulado y no mueve dinero.", ""] if sandbox else []) + [title, ""]
     lines += paragraphs + [""] + [f"{k}: {v}" for k, v in rows]
     if button:
         lines += ["", f"{button[0]}: {button[1]}"]
-    lines += ["", "Los comprobantes van adjuntos en PDF y XML. Se timbraron en el modo de pruebas del PAC "
-              "y no tienen validez fiscal."]
+    lines += ["", FOOTER[attached]]
     return "\n".join(lines)
 
 
@@ -95,9 +98,12 @@ def _cancellation_attachments(doc: dict) -> list[tuple[str, bytes]]:
 
 def _deliver(to: str, title: str, subject: str, rows, paragraphs, button, sandbox, doc, key, files=_attachments) -> dict:
     try:
+        attachments = files(doc)
+        attached = bool(attachments)
         message_id = mailer.send(
-            to=to, subject=subject, key=key, attachments=files(doc),
-            html=_layout(title, rows, paragraphs, button, sandbox), text=_text(title, rows, paragraphs, button, sandbox))
+            to=to, subject=subject, key=key, attachments=attachments,
+            html=_layout(title, rows, paragraphs, button, sandbox, attached),
+            text=_text(title, rows, paragraphs, button, sandbox, attached))
     except mailer.MailError as e:
         error = ("El envío de correos no está configurado" if e.status in (401, 403)
                  else "Se alcanzó el límite de envíos, intenta más tarde" if e.status == 429
@@ -138,6 +144,41 @@ def invoice(bid: str, invoice_id: str) -> dict | None:
     except Exception:
         log.exception("Invoice email for %s failed", invoice_id)
         return None
+
+
+def reminder(bid: str, invoice_id: str, name: str) -> dict | None:
+    """Payment reminder with the pay button. Wording depends on whether the invoice is already overdue."""
+    try:
+        inv = store.get_invoice(bid, invoice_id)
+        to, cfdi = (inv.get("customer") or {}).get("email"), inv.get("cfdi") or {}
+        remaining = max(0, inv["totalCents"] - inv["paidCents"])
+        if not to or not remaining or inv.get("cancel"):
+            return None
+        invoice_name, due = _name(cfdi), inv.get("dueDate")
+        today = store.today().isoformat()
+        if due and due < today:
+            title = f"Tu factura {invoice_name} venció el {_day(due)}"
+            intro = "Te recordamos que esta factura tiene un saldo pendiente. Aún puedes pagarla con CoDi:"
+        else:
+            when = "hoy" if due == today else "mañana" if due and _next_day(today) == due else (
+                f"el {_day(due)}" if due else "pronto")
+            title = f"Tu factura {invoice_name} vence {when}"
+            intro = "Te recordamos la fecha límite de pago. Puedes pagarla con CoDi desde la app de tu banco:"
+        rows = [("Concepto", inv["concept"]), ("Saldo pendiente", _money(remaining))]
+        if due:
+            rows.append(("Fecha límite de pago", _day(due)))
+        paragraphs = [f"Hola, {inv['customer']['legalName']}:", intro,
+                      "Usa siempre el enlace: el código caduca y se renueva solo cada vez que lo abres."]
+        return _deliver(to, title, title, rows, paragraphs, (f"Pagar {_money(remaining)} con CoDi", _pay_url(inv)),
+                        is_sandbox(bid), cfdi, f"reminder/{bid}/{invoice_id}/{name}", lambda doc: [])
+    except Exception:
+        log.exception("Reminder email for %s failed", invoice_id)
+        return {"status": "failed", "error": "Error inesperado", "at": store.now()}
+
+
+def _next_day(iso: str) -> str:
+    year, month, day = (int(part) for part in iso.split("-"))
+    return (date(year, month, day) + timedelta(days=1)).isoformat()
 
 
 MOTIVES = {"02": "se emitió con errores", "03": "la venta no se realizó"}
