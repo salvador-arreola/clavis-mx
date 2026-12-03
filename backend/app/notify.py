@@ -46,6 +46,10 @@ def _day(iso: str) -> str:
     return f"{day} de {MONTHS[month - 1]} de {year}"
 
 
+def _privacy_url() -> str:
+    return f"{os.getenv('APP_URL', 'https://app.clavis.mx')}/privacidad"
+
+
 def _pay_url(invoice: dict) -> str:
     return f"{os.getenv('APP_URL', 'https://app.clavis.mx')}/pagar/{invoice['payToken']}"
 
@@ -73,7 +77,8 @@ def _layout(title: str, rows: list[tuple[str, str]], paragraphs: list[str], butt
         f'<p style="margin:0 0 18px;font-weight:700;color:#1e3a5f">Clavis</p>{note}'
         f'<h1 style="margin:0 0 16px;font-size:20px">{escape(title)}</h1>{text}'
         f'<table style="width:100%;border-collapse:collapse;margin:8px 0">{cells}</table>{cta}'
-        f'<p style="margin:18px 0 0;font-size:12px;color:#475569">{FOOTER[attached]}</p></div></div>')
+        f'<p style="margin:18px 0 0;font-size:12px;color:#475569">{FOOTER[attached]} '
+        f'<a href="{escape(_privacy_url())}" style="color:#475569">Aviso de privacidad</a></p></div></div>')
 
 
 def _text(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button: tuple[str, str] | None,
@@ -82,7 +87,7 @@ def _text(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button
     lines += paragraphs + [""] + [f"{k}: {v}" for k, v in rows]
     if button:
         lines += ["", f"{button[0]}: {button[1]}"]
-    lines += ["", FOOTER[attached]]
+    lines += ["", FOOTER[attached], f"Aviso de privacidad: {_privacy_url()}"]
     return "\n".join(lines)
 
 

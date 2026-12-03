@@ -92,6 +92,13 @@ one now (five per invoice). A push still waiting for an answer is not repeated. 
 docker compose exec api python -c "from app import reminders; print(reminders.run())"
 ```
 
+## Privacy notice
+
+The full notice is at `/privacidad` in the app (`frontend/src/views/Privacy.vue`), following the Ley Federal de
+Protección de Datos Personales en Posesión de los Particulares (2025). The responsible party and contact address live in
+`frontend/src/lib/privacy.ts`. Short notices sit where data is collected (sign-up and sign-in, the invoice form), and the
+landing, dashboard, payment page and every email link to the full one. Requests go to privacy@clavis.mx.
+
 ## Refunds
 
 pey cannot send money back: a settled CoDi transfer is final and refunds go out from the business's own bank. Two cases

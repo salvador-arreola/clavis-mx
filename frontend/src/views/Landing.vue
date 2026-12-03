@@ -127,6 +127,7 @@ const paid = ref(false)
     <footer class="wrap foot">
       <BrandMark />
       <p class="muted">Integrado con el API de pey. CoDi es una marca de Banco de México. Clavis es un producto independiente y no está afiliado ni respaldado por Banco de México ni por pey.</p>
+      <a v-if="appUrl" class="muted" :href="`${appUrl}/privacidad`">Aviso de privacidad</a>
     </footer>
   </div>
 </template>

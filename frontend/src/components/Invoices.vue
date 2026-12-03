@@ -6,6 +6,7 @@ import QrCode from './QrCode.vue'
 import ReminderPanel, { type Reminders } from './ReminderPanel.vue'
 import { db } from '../lib/db'
 import { money, parseCents, statusLabel } from '../lib/money'
+import { privacyPath } from '../lib/privacy'
 import { api } from '../lib/session'
 
 interface Invoice {
@@ -232,6 +233,8 @@ const copy = () => run(async () => {
       <label>Monto con IVA (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
       <button class="btn primary" :disabled="busy">{{ busy ? 'Timbrando…' : 'Facturar y cobrar' }}</button>
     </fieldset>
+    <p class="muted privacy">Clavis usa los datos de tu cliente para timbrar su factura, cobrarle por CoDi y enviarle
+      comprobantes y recordatorios, conforme al <RouterLink :to="privacyPath">aviso de privacidad</RouterLink>.</p>
   </form>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>
@@ -317,6 +320,7 @@ fieldset { display: grid; gap: 1rem; margin: 0; padding: 0; border: 0; min-width
 legend { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: 0 0 .75rem; font-weight: 600; }
 legend .link { font-weight: 500; }
 .caps { text-transform: uppercase; }
+.privacy { font-size: .875rem; }
 .work { display: grid; gap: 1.25rem; align-items: start; } .work > * { min-width: 0; }
 .panel { display: grid; gap: 1rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); }
 .panel h2 { font-size: 1.3rem; } .qr { justify-self: center; border: 1px solid var(--line); }
