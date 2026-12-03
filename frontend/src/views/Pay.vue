@@ -24,12 +24,19 @@ let renewedAt = 0
 async function load() {
   let next = 3000
   try {
-    charge.value = await api<Charge>(`/public/pay/${encodeURIComponent(token)}`)
-    // QR codes last a day at most: ask for a fresh one when the last expired (at most once a minute).
-    if (charge.value.payable && Date.now() - renewedAt > 60_000) {
+    let data = await api<Charge>(`/public/pay/${encodeURIComponent(token)}`)
+    // QR codes last a day at most: ask for a fresh one when the last expired (at most once a minute). The page
+    // keeps showing "Cargando" until the new code arrives, instead of flashing "no hay un cobro activo".
+    if (data.payable && Date.now() - renewedAt > 60_000) {
       renewedAt = Date.now()
-      charge.value = await api<Charge>(`/public/pay/${encodeURIComponent(token)}/qr`, { method: 'POST' })
+      try {
+        data = await api<Charge>(`/public/pay/${encodeURIComponent(token)}/qr`, { method: 'POST' })
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status >= 500) { renewedAt = 0; throw e } // offline or failing: retry soon
+        // Refused (daily cap, invoice closed meanwhile): show the charge without a code.
+      }
     }
+    charge.value = data
     error.value = ''
     if (charge.value.remainingCents === 0) return
   } catch (e) {
