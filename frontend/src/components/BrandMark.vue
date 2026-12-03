@@ -1,7 +1,8 @@
 <template>
   <span class="brand">
-    <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-      <path fill="currentColor" fill-rule="evenodd" d="M2 6h18v20H2zM6 10v12h10V10zM9 13h4v6H9zM20 14h10v10h-4v-6h-2v4h-4z" />
+    <svg viewBox="24 24 208 208" width="26" height="26" aria-hidden="true">
+      <!-- The small-size cut of brand/logo/clavis-symbol: hole and slot opened up so they stay open at 28 px -->
+      <path fill="currentColor" d="M230.06 108 A104 104 0 1 0 230.06 148 L136.31 148 A38 38 0 1 1 136.31 108 Z" />
     </svg>
     Clavis
   </span>
