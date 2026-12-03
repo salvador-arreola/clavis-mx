@@ -69,7 +69,7 @@ const submit = () => run(async () => {
       <p v-if="notice" role="status">{{ notice }}</p>
       <button class="btn primary" :disabled="busy">{{ mode === 'reset' ? 'Enviar enlace' : title }}</button>
     </form>
-    <p v-if="mode !== 'reset'" class="notice muted">Consulta el <a :href="privacyUrl">aviso de privacidad</a>.</p>
+    <p v-if="mode !== 'reset'" class="notice muted">Consulta el <a :href="privacyUrl">aviso de privacidad</a></p>
     <div class="alt">
       <button class="link" v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
       <button class="link" v-if="mode !== 'register'" type="button" @click="go('register')">Crear cuenta</button>
@@ -90,7 +90,7 @@ form { display: grid; gap: 1rem; }
 .or { text-align: center; color: var(--muted); }
 .alt { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
 small { font-weight: 400; }
-.notice { font-size: .875rem; }
+.notice { font-size: .875rem; text-align: center; }
 @media (min-width: 900px) {
   .auth { grid-template-columns: 1fr 1fr; }
   aside { display: flex; align-items: end; padding: 4rem; color: #fff; background: var(--navy-deep); }
