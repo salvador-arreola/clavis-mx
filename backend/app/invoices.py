@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cfdi, facturapi, notify, pey, store
-from .access import Access
+from .access import DEMO, Access, is_sandbox
 from .auth import require_role
 
 log = logging.getLogger(__name__)
@@ -126,31 +126,37 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
     return {"id": invoice_id, "mail": mail and mail["status"]}
 
 
+def _ensure_qr(bid: str, invoice_id: str, *, demo: bool, public: bool = False) -> dict:
+    """The invoice's live QR, creating one if needed: simulated in a sandbox, real otherwise."""
+    invoice, charge = store.begin_charge(bid, invoice_id, demo=demo, public=public)
+    if charge is None:
+        amount = invoice["totalCents"] - invoice["paidCents"]
+        seconds = store.qr_seconds(invoice)
+        try:
+            if is_sandbox(bid):
+                qr = _simulated_qr()
+            else:
+                qr = pey.create_qr(
+                    amount_cents=amount, concept=invoice["concept"], expiration=seconds,
+                    num_ref=str(invoice["folio"]), metadata={"bid": bid, "invoiceId": invoice_id},
+                )
+        except pey.PeyError as e:
+            store.release_charge(bid, invoice_id)
+            raise _pey_failure(e)
+        charge = store.finish_charge(bid, invoice_id, qr, amount, seconds)
+    return {"qrString": charge["qrString"], "amountCents": charge["amountCents"], "expiresAt": charge["expiresAt"]}
+
+
 @router.post("/invoices/{invoice_id}/qr")
 def create_qr(invoice_id: str, access: Access = Depends(can_invoice)):
     try:
-        invoice, charge = store.begin_charge(access.bid, invoice_id, demo=access.role == "demo")
+        return _ensure_qr(access.bid, invoice_id, demo=access.role == "demo")
     except store.NotFound:
         raise HTTPException(404, "Factura no encontrada")
     except store.Conflict as e:
         raise HTTPException(409, str(e))
     except store.QuotaExceeded:
         raise HTTPException(429, "Límite de la cuenta demo alcanzado")
-    if charge is None:
-        amount = invoice["totalCents"] - invoice["paidCents"]
-        try:
-            if access.role == "sandbox":
-                qr = _simulated_qr()
-            else:
-                qr = pey.create_qr(
-                    amount_cents=amount, concept=invoice["concept"], expiration=store.QR_SECONDS,
-                    num_ref=str(invoice["folio"]), metadata={"bid": access.bid, "invoiceId": invoice_id},
-                )
-        except pey.PeyError as e:
-            store.release_charge(access.bid, invoice_id)
-            raise _pey_failure(e)
-        charge = store.finish_charge(access.bid, invoice_id, qr, amount)
-    return {"qrString": charge["qrString"], "amountCents": charge["amountCents"], "expiresAt": charge["expiresAt"]}
 
 
 @router.post("/invoices/{invoice_id}/push")
@@ -329,6 +335,21 @@ def payment_file(payment_id: str, fmt: Literal["xml", "pdf"], access: Access = D
     except store.NotFound:
         raise HTTPException(404, "Pago no encontrado")
     return _file(doc, fmt, _name(doc or {}, "complemento-de-pago"))
+
+
+@router.post("/public/pay/{token}/qr")
+def public_qr(token: str):
+    """The payment page asks for a fresh QR when the last one expired. No sign-in: the token is the secret."""
+    try:
+        target = store.pay_link(token)
+        _ensure_qr(target["bid"], target["invoiceId"], demo=target["bid"] == DEMO, public=True)
+    except store.NotFound:
+        raise HTTPException(404, "Cobro no encontrado")
+    except store.Conflict as e:
+        raise HTTPException(409, str(e))
+    except store.QuotaExceeded:
+        raise HTTPException(429, "Se generaron demasiados códigos hoy. Pide ayuda a quien te cobra.")
+    return store.public_invoice(token)
 
 
 @router.get("/public/pay/{token}")
