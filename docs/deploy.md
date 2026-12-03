@@ -72,6 +72,22 @@ Customer emails need a Resend API key, from an account where the sender's domain
 records to add in Cloudflare). Create it the same way as `facturapi-key`, named `resend-api-key`, and grant the same
 `secretAccessor` binding.
 
+Payment reminders run from Cloud Scheduler, which calls the API with an OIDC token from a dedicated service account.
+The API checks the token's audience and account, so set both on the service (next section) and create the job:
+
+```sh
+gcloud services enable cloudscheduler.googleapis.com --project $PROJECT
+gcloud iam service-accounts create clavis-scheduler --display-name "Clavis scheduler" --project $PROJECT
+JOB_SA=clavis-scheduler@$PROJECT.iam.gserviceaccount.com
+JOB_URL=https://clavis-api-hwpuub7rra-uc.a.run.app/api/jobs/reminders
+gcloud scheduler jobs create http clavis-reminders --project $PROJECT --location $REGION \
+  --schedule "0 10 * * 1-6" --time-zone America/Mexico_City --uri $JOB_URL --http-method POST \
+  --oidc-service-account-email $JOB_SA --oidc-token-audience $JOB_URL --attempt-deadline 300s
+```
+
+The job finds invoices with a collection-group query on `dueAt`, so deploy the index once:
+`npx firebase-tools@15.37.0 deploy --only firestore:indexes --project $PROJECT`.
+
 Set the real pey values later. The prompt keeps them out of the shell history, and a new revision is needed to load them:
 
 ```sh
@@ -120,6 +136,7 @@ gcloud run deploy clavis-api --image $IMAGE --project $PROJECT --region $REGION 
   --update-labels commit-sha=$COMMIT --no-traffic --tag next
 ```
 
+Add `;JOB_AUDIENCE=$JOB_URL;JOB_SERVICE_ACCOUNT=$JOB_SA` for the reminder job.
 Add `;MAIL_FROM=Clavis <facturas@clavis.mx>` with an address on the domain verified in Resend, and
 `;APP_URL=https://app.clavis.mx` for the payment links in emails (that is also the default).
 

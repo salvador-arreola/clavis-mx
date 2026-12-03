@@ -130,7 +130,10 @@ def _chargeable(tx, ref) -> dict:
     snap = ref.get(transaction=tx)
     if not snap.exists:
         raise NotFound
-    invoice = snap.to_dict()
+    return _chargeable_invoice(snap.to_dict())
+
+
+def _chargeable_invoice(invoice: dict) -> dict:
     if invoice.get("cancel"):
         raise Conflict("La factura está cancelada")
     if invoice["totalCents"] - invoice["paidCents"] <= 0:
@@ -381,6 +384,76 @@ def register_refund(bid: str, payment_id: str, tracking_key: str) -> dict:
         return done
 
     return run(client.transaction())
+
+
+# Reminders. Steps are days relative to the due date; the job runs Monday to Saturday at 10:00 Mexico City,
+# so a step that falls on a Sunday goes out on Monday.
+REMINDER_STEPS = (("before", -1), ("d1", 1), ("d3", 3), ("d7", 7))
+MAX_MANUAL_REMINDERS = 5
+
+
+def reminder_due(invoice: dict, day: date) -> str | None:
+    """The reminder step this invoice should get today, if any. After a missed run, only the latest step goes out."""
+    reminders = invoice.get("reminders") or {}
+    if reminders.get("enabled") is False or not invoice.get("dueDate") or invoice.get("cancel"):
+        return None
+    if invoice["totalCents"] - invoice["paidCents"] <= 0 or (invoice.get("cfdi") or {}).get("status") != "valid":
+        return None
+    due = date.fromisoformat(invoice["dueDate"])
+    reached = [step for step, offset in REMINDER_STEPS if due + timedelta(days=offset) <= day
+               and (step != "before" or day <= due)]  # "vence mañana" is pointless once overdue
+    if not reached or reached[-1] in (reminders.get("steps") or {}):
+        return None
+    return reached[-1]
+
+
+def reminder_candidates():
+    """Invoices due between a month ago and tomorrow, across businesses: (bid, invoice id, invoice).
+    A month, not a week, so a last reminder missed while the job was down still goes out."""
+    start, end = due_at(today() - timedelta(days=30)), due_at(today() + timedelta(days=1))
+    query = db().collection_group("invoices").where(filter=firestore.FieldFilter("dueAt", ">=", start)).where(
+        filter=firestore.FieldFilter("dueAt", "<=", end))
+    for snap in query.stream():
+        yield snap.reference.parent.parent.id, snap.id, snap.to_dict()
+
+
+def claim_reminder(bid: str, invoice_id: str, step: str | None) -> tuple[str, dict]:
+    """Reserve a reminder so it goes out once. `step=None` is a manual reminder, capped per invoice."""
+    client = db()
+    ref = _invoice(bid, invoice_id)
+
+    @firestore.transactional
+    def run(tx):
+        snap = ref.get(transaction=tx)
+        if not snap.exists:
+            raise NotFound
+        invoice = snap.to_dict()
+        reminders = invoice.get("reminders") or {}
+        if step is None:
+            _chargeable_invoice(invoice)
+            count = reminders.get("manualCount", 0) + 1
+            if count > MAX_MANUAL_REMINDERS:
+                raise QuotaExceeded
+            name, update = f"manual-{count}", {"reminders.manualCount": count}
+        else:
+            if reminder_due(invoice, today()) != step:
+                raise Conflict("Already sent or no longer due")
+            name, update = step, {}
+        tx.update(ref, {**update, f"reminders.steps.`{name}`": {"status": "sending", "at": now()}})
+        return name, invoice
+
+    return run(client.transaction())
+
+
+def set_reminder(bid: str, invoice_id: str, name: str, result: dict) -> None:
+    _invoice(bid, invoice_id).update({f"reminders.steps.`{name}`": result})
+
+
+def set_reminders_enabled(bid: str, invoice_id: str, enabled: bool) -> None:
+    ref = _invoice(bid, invoice_id)
+    if not ref.get().exists:
+        raise NotFound
+    ref.update({"reminders.enabled": enabled})
 
 
 # Email bookkeeping.

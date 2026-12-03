@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import FiscalDetail, { type Cfdi, type Mail } from './FiscalDetail.vue'
 import QrCode from './QrCode.vue'
+import ReminderPanel, { type Reminders } from './ReminderPanel.vue'
 import { db } from '../lib/db'
 import { money, parseCents, statusLabel } from '../lib/money'
 import { api } from '../lib/session'
@@ -14,7 +15,7 @@ interface Invoice {
   cfdi?: Cfdi | null; cancel?: { status: string } | null; refundDueCents?: number
   customer?: { email?: string; phone?: string }; mail?: Mail | null
   lastPush?: { id: string; phone: string; amountCents: number; status: 'pending' | 'paid'; expiresAt: Timestamp } | null
-  dueDate?: string; createdAt: Timestamp; lastPaidAt?: Timestamp
+  dueDate?: string; createdAt: Timestamp; lastPaidAt?: Timestamp; reminders?: Reminders
 }
 
 // Dates are Mexico City days, like the backend's due dates.
@@ -262,6 +263,7 @@ const copy = () => run(async () => {
           <button class="btn" :disabled="busy">{{ push ? 'Enviar otra solicitud' : 'Enviar solicitud de pago' }}</button>
         </form>
       </section>
+      <ReminderPanel :invoice="selected" :open="remaining(selected) > 0" :today="today" />
       <div class="actions">
         <button v-if="chargeable && !hasLiveQr" class="btn primary" :disabled="busy" @click="charge(selected.id)">Generar QR</button>
         <template v-if="simulated">
