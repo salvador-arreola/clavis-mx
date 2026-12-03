@@ -59,26 +59,49 @@ FOOTER = {True: "Los comprobantes van adjuntos en PDF y XML. Se timbraron en el 
           False: "Las facturas de Clavis se timbran en el modo de pruebas del PAC y no tienen validez fiscal."}
 
 
+# Email clients ignore stylesheets and most block SVG, so the layout is a table with inline styles and the logo is a
+# PNG served from the landing site. Fonts fall back to system ones where IBM Plex is not installed.
+SANS = "'IBM Plex Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
+MONO = "'IBM Plex Mono',Menlo,Consolas,'Courier New',monospace"
+FIGURES = {"Total", "Saldo pendiente", "Pago", "Folio fiscal (UUID)", "Complemento de pago"}  # set in tabular mono
+
+
+def _logo_url() -> str:
+    return os.getenv("EMAIL_LOGO_URL", "https://clavis.mx/email/clavis.png")
+
+
 def _layout(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button: tuple[str, str] | None,
             sandbox: bool, attached: bool = True) -> str:
-    """Plain table layout with inline styles, which is what email clients render reliably. All input escaped."""
-    cells = "".join(
-        f'<tr><td style="padding:6px 0;color:#475569">{escape(k)}</td>'
-        f'<td style="padding:6px 0;text-align:right;font-weight:600">{escape(v)}</td></tr>' for k, v in rows)
-    text = "".join(f'<p style="margin:0 0 14px">{escape(p)}</p>' for p in paragraphs)
-    cta = (f'<p style="margin:22px 0"><a href="{escape(button[1])}" style="display:inline-block;padding:12px 20px;'
-           f'background:#1e3a5f;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:600">'
-           f'{escape(button[0])}</a></p>') if button else ""
-    note = ('<p style="margin:0 0 8px;padding:8px 12px;background:#fdf0cc;color:#854d0e">Espacio de prueba: '
-            'el cobro es simulado y no mueve dinero.</p>') if sandbox else ""
+    """The Clavis invoice look: logo, title, the amounts on hairlines and, when there is something to pay, the
+    payment stub below a dashed tear line. All input is escaped."""
+    def cell(key: str, value: str) -> str:
+        font = f"font-family:{MONO};font-size:{'12px' if 'UUID' in key else '15px'};word-break:break-all" \
+            if key in FIGURES else f"font-family:{SANS};font-size:15px"
+        return (f'<tr><td style="padding:10px 0;border-top:1px solid #d5dde6;color:#475569;font-size:14px;'
+                f'vertical-align:top">{escape(key)}</td><td style="padding:10px 0 10px 16px;border-top:1px solid #d5dde6;'
+                f'text-align:right;font-weight:600;color:#0f172a;{font}">{escape(value)}</td></tr>')
+    cells = "".join(cell(k, v) for k, v in rows)
+    text = "".join(f'<p style="margin:0 0 14px;font-size:15px;line-height:1.55">{escape(p)}</p>' for p in paragraphs)
+    stub = (f'<tr><td style="padding:24px 28px;background:#e6edf5;border-top:2px dashed #7f8ea1">'
+            f'<a href="{escape(button[1])}" style="display:inline-block;padding:13px 22px;background:#1e3a5f;'
+            f'color:#ffffff;text-decoration:none;border-radius:4px;font-family:{SANS};font-size:15px;font-weight:600">'
+            f'{escape(button[0])}</a>'
+            f'<p style="margin:12px 0 0;font-size:13px;color:#475569">Abre el enlace y paga con CoDi desde la app de tu banco.</p>'
+            f'</td></tr>') if button else ""
+    note = ('<p style="margin:0 0 18px;padding:10px 14px;background:#fdf0cc;color:#854d0e;font-size:14px">'
+            '<strong>Espacio de prueba:</strong> el cobro es simulado y no mueve dinero.</p>') if sandbox else ""
     return (
-        '<div style="background:#f4f7fa;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#0f172a">'
-        '<div style="max-width:520px;margin:0 auto;background:#ffffff;border:1px solid #d5dde6;padding:24px">'
-        f'<p style="margin:0 0 18px;font-weight:700;color:#1e3a5f">Clavis</p>{note}'
-        f'<h1 style="margin:0 0 16px;font-size:20px">{escape(title)}</h1>{text}'
-        f'<table style="width:100%;border-collapse:collapse;margin:8px 0">{cells}</table>{cta}'
-        f'<p style="margin:18px 0 0;font-size:12px;color:#475569">{FOOTER[attached]} '
-        f'<a href="{escape(_privacy_url())}" style="color:#475569">Aviso de privacidad</a></p></div></div>')
+        f'<div style="margin:0;padding:28px 12px;background:#f4f7fa;font-family:{SANS};color:#0f172a">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;'
+        'border-collapse:collapse;background:#ffffff;border:1px solid #d5dde6">'
+        f'<tr><td style="padding:26px 28px 6px"><img src="{escape(_logo_url())}" width="150" height="51" alt="Clavis" '
+        'style="display:block;border:0;color:#1e3a5f;font-size:20px;font-weight:600"></td></tr>'
+        f'<tr><td style="padding:18px 28px 22px">{note}'
+        f'<h1 style="margin:0 0 18px;font-size:22px;line-height:1.25;letter-spacing:-0.02em;color:#0f172a">{escape(title)}</h1>'
+        f'{text}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;'
+        f'margin-top:6px">{cells}</table></td></tr>{stub}</table>'
+        f'<p style="max-width:560px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#475569">{FOOTER[attached]} '
+        f'<a href="{escape(_privacy_url())}" style="color:#475569">Aviso de privacidad</a></p></div>')
 
 
 def _text(title: str, rows: list[tuple[str, str]], paragraphs: list[str], button: tuple[str, str] | None,
