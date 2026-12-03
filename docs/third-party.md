@@ -43,4 +43,4 @@ repositorio registra el trabajo desde el primer commit. Esto es lo que Clavis us
 | [IBM Plex Sans y IBM Plex Mono](https://github.com/IBM/plex) (SIL Open Font License), vía [Fontsource](https://fontsource.org) | Tipografía de la interfaz y del logotipo |
 | [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) | Desarrollo y pruebas en local |
 
-No se usaron plantillas de interfaz, kits de componentes ni imágenes de terceros. El logotipo es propio (`brand/`).
+No se usaron plantillas de interfaz, kits de componentes ni imágenes de terceros. El logotipo es propio (`assets/brand/`).

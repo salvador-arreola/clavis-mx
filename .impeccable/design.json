@@ -229,7 +229,7 @@
   ],
   "narrative": {
     "northStar": "The Swiss Ledger",
-    "overview": "Clavis looks like a well-kept accounting ledger set with Swiss typographic discipline. Ink-navy carries all structure\nand every action. Figures sit in tabular monospace so columns of money line up. Every money state carries its own mark.\nMost of the surface is cool paper and white cards separated by hairlines, so the eye goes straight to amounts, folios\nand states.\n\nDensity is moderate and calm: one clear task per area, 44 px targets, and generous gaps between groups rather than\nboxes inside boxes. Brand shows in the details: tabular figures, the status glyphs, a dashed stub on the invoice and\nthe Cerradura C mark (`brand/`). It does not come from decoration. The landing gets more scale and contrast, but in\nthe same language.",
+    "overview": "Clavis looks like a well-kept accounting ledger set with Swiss typographic discipline. Ink-navy carries all structure\nand every action. Figures sit in tabular monospace so columns of money line up. Every money state carries its own mark.\nMost of the surface is cool paper and white cards separated by hairlines, so the eye goes straight to amounts, folios\nand states.\n\nDensity is moderate and calm: one clear task per area, 44 px targets, and generous gaps between groups rather than\nboxes inside boxes. Brand shows in the details: tabular figures, the status glyphs, a dashed stub on the invoice and\nthe Cerradura C mark (`assets/brand/`). It does not come from decoration. The landing gets more scale and contrast, but in\nthe same language.",
     "keyCharacteristics": [
       "One brand hue (navy) for structure and actions. Green, amber and red are reserved for money states.",
       "IBM Plex Sans for words, IBM Plex Mono with tabular figures for money, folios and codes.",
@@ -279,7 +279,7 @@
       "**Don't** communicate a state by color alone.",
       "**Don't** add decorative gradients, glows, glassmorphism, frosted blur or decorative illustration. The half-dot of",
       "**Don't** introduce a typeface other than IBM Plex Sans and IBM Plex Mono.",
-      "**Don't** introduce a second brand hue or recolor the Cerradura C outside the palette in `brand/README.md`."
+      "**Don't** introduce a second brand hue or recolor the Cerradura C outside the palette in `assets/brand/README.md`."
     ]
   }
 }

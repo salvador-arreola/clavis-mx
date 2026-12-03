@@ -1,4 +1,4 @@
-<p align="center"><img src="brand/logo/clavis-horizontal-navy.svg" alt="Clavis" width="260"></p>
+<p align="center"><img src="assets/brand/logo/clavis-horizontal-navy.svg" alt="Clavis" width="260"></p>
 
 <p align="center"><strong>Cada factura trae su propio cobro.</strong></p>
 
@@ -26,7 +26,7 @@ comisión ([Banxico](https://www.banxico.org.mx/sistemas-de-pago/codi-cobro-digi
 
 Proyecto para el [Hackatón México 2026](https://hackatonmexico.com/reglas), con el API de pey.
 
-![Landing de Clavis](docs/img/landing.png)
+![Landing de Clavis](assets/screenshots/landing.png)
 
 ## Cobros reales
 
@@ -64,13 +64,13 @@ fiscal.
   devolver, con filtros por estado y cambios en vivo.
 - **Sandbox abierto.** Cualquiera crea una cuenta y prueba todo con pagos simulados, sin mover dinero.
 
-![Tablero de cobranza con la cuenta de demostración](docs/img/dashboard.png)
+![Tablero de cobranza con la cuenta de demostración](assets/screenshots/dashboard.png)
 
 <table>
 <tr>
-<td width="34%"><img src="docs/img/invoice-charge.png" alt="Detalle de una factura: QR de cobro y acciones"></td>
-<td width="34%"><img src="docs/img/invoice-payments.png" alt="Detalle de una factura pagada de más: pagos, complementos y devolución"></td>
-<td width="32%"><img src="docs/img/payment-page.png" alt="Pantalla de pago que ve el cliente"><br><img src="docs/img/payment-received.png" alt="Pago recibido"></td>
+<td width="34%"><img src="assets/screenshots/invoice-charge.png" alt="Detalle de una factura: QR de cobro y acciones"></td>
+<td width="34%"><img src="assets/screenshots/invoice-payments.png" alt="Detalle de una factura pagada de más: pagos, complementos y devolución"></td>
+<td width="32%"><img src="assets/screenshots/payment-page.png" alt="Pantalla de pago que ve el cliente"><br><img src="assets/screenshots/payment-received.png" alt="Pago recibido"></td>
 </tr>
 <tr>
 <td>El cobro de una factura</td>
@@ -212,7 +212,7 @@ cuenta:
 | [docs/security.md](docs/security.md) | Acceso, reglas del dinero, secretos y datos personales |
 | [docs/deploy.md](docs/deploy.md) | Cómo se despliega en Google Cloud y Firebase |
 | [docs/third-party.md](docs/third-party.md) | Servicios, librerías y recursos de terceros |
-| [brand/](brand/README.md) | Logotipo y guía de uso |
+| [assets/brand/](assets/brand/README.md) | Logotipo y guía de uso |
 
 ## Correr en local
 

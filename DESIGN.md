@@ -123,7 +123,7 @@ and states.
 
 Density is moderate and calm: one clear task per area, 44 px targets, and generous gaps between groups rather than
 boxes inside boxes. Brand shows in the details: tabular figures, the status glyphs, a dashed stub on the invoice and
-the Cerradura C mark (`brand/`). It does not come from decoration. The landing gets more scale and contrast, but in
+the Cerradura C mark (`assets/brand/`). It does not come from decoration. The landing gets more scale and contrast, but in
 the same language.
 
 **Key Characteristics:**
@@ -233,7 +233,7 @@ Near-square, printed-form geometry:
   - the invoice's 2px dashed tear line above the payment stub;
   - the 2px navy top rule on the landing's numbered steps;
   - the 8px circular status glyph.
-- **Logo:** the only full circle, the Cerradura C (`brand/`).
+- **Logo:** the only full circle, the Cerradura C (`assets/brand/`).
 
 ## Components
 
@@ -308,4 +308,4 @@ The landing's sample invoice is the product's emblem:
 - **Don't** add decorative gradients, glows, glassmorphism, frosted blur or decorative illustration. The half-dot of
   the partial tag is a state glyph, not decoration.
 - **Don't** introduce a typeface other than IBM Plex Sans and IBM Plex Mono.
-- **Don't** introduce a second brand hue or recolor the Cerradura C outside the palette in `brand/README.md`.
+- **Don't** introduce a second brand hue or recolor the Cerradura C outside the palette in `assets/brand/README.md`.
