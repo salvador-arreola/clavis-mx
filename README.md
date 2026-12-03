@@ -60,6 +60,10 @@ The flow: the invoice is stamped (PPD, payment form 99) before it is saved, so o
 Each payment then gets its payment complement, oldest first, keyed by the pey transaction so retries never stamp twice.
 Only unpaid invoices can be canceled.
 
+Every invoice has a due date (a week from today by default, printed on the CFDI as its payment conditions). It lasts
+until the end of that day in Mexico City; after it, an invoice with a balance shows as "Vencida". The dashboard adds
+the overdue amount, what was collected today and the average time from issuing to full payment.
+
 ## Customer emails
 
 When an invoice has the customer's email, Clavis sends it through [Resend](https://resend.com) from its own domain:

@@ -6,7 +6,10 @@ import QrCode from '../components/QrCode.vue'
 import { money } from '../lib/money'
 import { ApiError, api } from '../lib/session'
 
-interface Charge { concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean }
+interface Charge { concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean; dueDate: string | null }
+const dueLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
+const dueText = (iso: string) => `${iso < today ? 'Venció el' : 'Paga antes del'} ${dueLabel.format(new Date(`${iso}T12:00:00Z`))}`
 const token = String(useRoute().params.token)
 const charge = ref<Charge | null>(null)
 const error = ref('')
@@ -45,7 +48,8 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
         <p class="muted">Ya puedes cerrar esta página.</p>
       </template>
       <template v-else>
-        <div><p class="muted">{{ charge.concept }}</p><h1 class="num">{{ money(charge.remainingCents) }}</h1></div>
+        <div><p class="muted">{{ charge.concept }}</p><h1 class="num">{{ money(charge.remainingCents) }}</h1>
+          <p v-if="charge.dueDate && charge.status !== 'canceled'" :class="{ error: charge.dueDate < today }">{{ dueText(charge.dueDate) }}</p></div>
         <template v-if="charge.qrString">
           <QrCode class="qr" :value="charge.qrString" :label="charge.simulated ? 'QR de simulación, no es un cobro' : undefined" />
           <ol v-if="!charge.simulated">

@@ -71,7 +71,8 @@ def _summary(doc: dict) -> dict:
     }
 
 
-def create_invoice(*, customer: dict, use: str, concept: str, total_cents: int, key: str) -> dict:
+def create_invoice(*, customer: dict, use: str, concept: str, total_cents: int, key: str,
+                   conditions: str | None = None) -> dict:
     """Income invoice, PPD with payment form 99: it is charged after it is issued. Total includes 16% IVA.
 
     `key` is both the idempotency key and the external id, so a lost response can be found again.
@@ -84,6 +85,7 @@ def create_invoice(*, customer: dict, use: str, concept: str, total_cents: int, 
             "price": total_cents / 100, "tax_included": True,
         }}],
         "external_id": key, "idempotency_key": key,
+        **({"conditions": conditions} if conditions else {}),  # printed on the CFDI
     })
     return _summary(doc)
 
