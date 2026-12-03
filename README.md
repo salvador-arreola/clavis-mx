@@ -1,126 +1,230 @@
-# Clavis
+<p align="center"><img src="brand/logo/clavis-horizontal-navy.svg" alt="Clavis" width="260"></p>
 
-Every invoice carries its own CoDi charge.
+<p align="center"><strong>Cada factura trae su propio cobro.</strong></p>
 
-## Run locally
+<p align="center"><a href="https://github.com/salvador-arreola/clavis-mx/actions/workflows/ci.yml"><img src="https://github.com/salvador-arreola/clavis-mx/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
 
-Requires Docker and Node 22 or later. Uses no credentials and never touches production.
+<p align="center">
+  <a href="https://clavis.mx">Sitio</a> ·
+  <a href="https://app.clavis.mx">Aplicación</a> ·
+  <a href="docs/pruebas.md">Cómo probarlo</a> ·
+  <a href="docs/arquitectura.md">Arquitectura</a>
+</p>
+
+Las pymes en México esperan en promedio **66 días** para cobrar sus facturas ([IDC con datos de Xepelin, julio de
+2026](https://idconline.mx/finanzas/2026/07/22/dias-de-credito-extendido-y-falta-de-estrategia-financiera-asfixian-a-las-pymes-mexicanas)).
+Cuando por fin llega una transferencia, alguien revisa el estado de cuenta, adivina qué factura se pagó y emite a mano
+el complemento de pago que pide el SAT.
+
+Clavis une la factura y el cobro. Cada factura electrónica (CFDI 4.0) nace con su propio cobro **CoDi** por medio de
+[pey](https://docs.pey.mx). El cliente paga con el QR o con una solicitud en la app de su banco, y Clavis concilia el
+pago por sí solo: lo asocia a su factura, timbra el complemento de pago, le manda el recibo al cliente y actualiza el
+tablero. Nadie revisa el estado de cuenta y nadie captura referencias.
+
+El dinero va directo de la cuenta del cliente a la del negocio por SPEI. Clavis nunca lo toca, y CoDi no cobra
+comisión ([Banxico](https://www.banxico.org.mx/sistemas-de-pago/codi-cobro-digital-banco-me.html)).
+
+Proyecto para el [Hackatón México 2026](https://hackatonmexico.com/reglas), con el API de pey.
+
+![Landing de Clavis](docs/img/landing.png)
+
+## Cobros reales
+
+Clavis está en producción y cobra con dinero real. El 2 de diciembre de 2026 se pagaron tres facturas de $0.01 con el
+QR de CoDi, de punta a punta: pago desde la app del banco, webhook firmado de pey, factura marcada como pagada,
+complemento de pago timbrado y recibo enviado por correo.
+
+| Hora (Ciudad de México) | Monto | Cobro | Complemento de pago | Transacción de pey |
+| --- | --- | --- | --- | --- |
+| 15:56 | $0.01 | QR | P-6 | `01M8WC5D8Q6GF6VB7ZMQZGVQBR` |
+| 17:41 | $0.01 | QR | P-11 | `01M8WJ4V055ENKT4EJQJPRJAD1` |
+| 19:52 | $0.01 | QR | P-15 | `01M8WSN2NS69YQ46ZNW5G5ZVB5` |
+
+Las facturas y los complementos se timbran en el modo de pruebas del PAC: tienen UUID, XML y PDF, pero no validez
+fiscal.
+
+## Qué hace
+
+- **Factura y cobro en un solo paso.** Al crear la factura se timbra el CFDI (PPD, forma de pago 99) y se genera su QR
+  CoDi por el saldo. Si el SAT la rechaza, no se cobra.
+- **Dos formas de cobrar.** Un QR que dura hasta 24 horas, con una pantalla de pago para compartir que renueva el
+  código cuando vence, o una solicitud de pago que llega a la app del banco del cliente y dura 15 minutos.
+- **Conciliación automática.** El webhook firmado de pey marca la factura como pagada, parcial o pagada de más. Si un
+  aviso no llega, "Revisar pago" consulta la transacción en pey.
+- **Complemento de pago en segundos.** Cada pago genera su complemento (REP), en orden de parcialidades y sin duplicarse
+  aunque el aviso se repita.
+- **Cobranza que corre sola.** Fecha límite de pago y estado "Vencida". Un recordatorio por correo un día antes de
+  vencer, y correo más una nueva solicitud al celular a los 1, 3 y 7 días de vencida.
+- **Correos del negocio.** La factura con su PDF, su XML y un botón para pagar; un recibo por cada pago; y el aviso de
+  cancelación con su acuse.
+- **Cancelación y devoluciones.** Se cancela ante el SAT una factura sin pagos. Un pago que llega después de cancelar,
+  o el excedente de un pago de más, queda "por devolver" con la CLABE de origen, y se registra la clave de rastreo de
+  la transferencia SPEI de regreso.
+- **Tablero de cobranza.** Por cobrar, vencido, cobrado hoy, recibido, tiempo promedio de cobro y lo que hay que
+  devolver, con filtros por estado y cambios en vivo.
+- **Sandbox abierto.** Cualquiera crea una cuenta y prueba todo con pagos simulados, sin mover dinero.
+
+![Tablero de cobranza con la cuenta de demostración](docs/img/tablero.png)
+
+<table>
+<tr>
+<td width="34%"><img src="docs/img/detalle-cobro.png" alt="Detalle de una factura: QR de cobro y acciones"></td>
+<td width="34%"><img src="docs/img/detalle-pagos.png" alt="Detalle de una factura pagada de más: pagos, complementos y devolución"></td>
+<td width="32%"><img src="docs/img/pago.png" alt="Pantalla de pago que ve el cliente"><br><img src="docs/img/pago-recibido.png" alt="Pago recibido"></td>
+</tr>
+<tr>
+<td>El cobro de una factura</td>
+<td>Pagos, complementos y una devolución pendiente</td>
+<td>Lo que ve quien paga</td>
+</tr>
+</table>
+
+Las capturas del detalle y de la pantalla de pago son del sandbox, con pagos simulados.
+
+## Cómo usa CoDi y pey
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant N as Negocio
+    participant C as Clavis
+    participant F as Facturapi (PAC)
+    participant P as pey
+    participant B as Banco del cliente
+    N->>C: Crea la factura
+    C->>F: Timbra el CFDI
+    C->>P: POST /codi/qr (o /codi/pn al celular)
+    P-->>C: QR o transacción
+    C-->>N: Factura con su cobro
+    B->>P: El cliente paga desde su app (SPEI)
+    P->>C: Webhook firmado codi.*.payment_received
+    C->>C: Concilia: pagada, parcial o de más
+    C->>F: Timbra el complemento de pago
+    C-->>B: Recibo por correo al cliente
+```
+
+| Uso | Llamada a pey |
+| --- | --- |
+| Cobro con QR | `POST /codi/qr`, con vigencia de hasta 24 horas y metadatos de la factura |
+| Solicitud al celular | `POST /codi/pn`, de 15 minutos |
+| Aviso de pago | Webhooks `codi.qr.payment_received` y `codi.pn.payment_received`, con firma Standard Webhooks |
+| Respaldo si no llega el aviso | `GET /transaction/{id}` y `GET /transaction/codi/qr/{id}` |
+
+Los detalles (vigencias, montos con comisión del pagador, idempotencia y lo que pey no permite) están en
+[docs/pey.md](docs/pey.md). La facturación electrónica está en [docs/cfdi.md](docs/cfdi.md).
+
+## Pruébalo
+
+- **Sitio:** [clavis.mx](https://clavis.mx). La factura de ejemplo simula un pago en vivo.
+- **Sandbox:** crea una cuenta en [app.clavis.mx](https://app.clavis.mx/login?modo=registro). Entras a un espacio de
+  prueba propio, donde las facturas se timbran en modo de pruebas y los pagos se simulan con un botón.
+- **Cuenta de demostración:** el jurado recibe en la entrega una cuenta con cobros reales de hasta $1.00.
+
+El recorrido paso a paso está en [docs/pruebas.md](docs/pruebas.md).
+
+## Seguridad y reglas del dinero
+
+- **Una factura solo se marca como pagada con un pago confirmado por pey:** un webhook con firma válida o una consulta
+  directa a su API. La pantalla de pago y el QR no prueban nada.
+- **Cada aviso cuenta una sola vez.** Los pagos se identifican por la transacción de pey, así que un webhook repetido
+  no duplica el pago ni el complemento.
+- **Lo simulado y lo real nunca se mezclan.** Los pagos simulados solo existen en el sandbox, se etiquetan como
+  simulación y el servidor rechaza cualquier mezcla.
+- **Cada cuenta ve solo su negocio.** El servidor asigna el negocio según el correo verificado, y las reglas de
+  Firestore lo hacen cumplir en el navegador.
+- **Topes.** La cuenta de demostración cobra hasta $1.00 por factura y 30 cobros al día. La pantalla de pago pública
+  genera hasta 20 QR por factura al día. Hay un máximo de 10 solicitudes al celular por factura.
+- **Correos solo a quien corresponde.** El sandbox y la cuenta de demostración solo pueden escribir a su propio correo
+  verificado.
+- **Secretos fuera del código.** Las llaves viven en Secret Manager. El API rechaza llaves de producción de Facturapi y
+  el reporte de errores (Sentry) excluye datos de clientes.
+
+Más detalle en [docs/seguridad.md](docs/seguridad.md).
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    subgraph Navegador
+      L[Landing<br>clavis.mx]
+      A[App Vue<br>app.clavis.mx]
+    end
+    A -- Firebase Auth --> AU[(Firebase Auth)]
+    A -- lectura en vivo --> FS[(Firestore)]
+    A -- /api --> API[API FastAPI<br>Cloud Run]
+    API --> FS
+    API --> PEY[pey<br>CoDi]
+    API --> FAC[Facturapi<br>CFDI]
+    API --> RS[Resend<br>correo]
+    PEY -- webhooks firmados --> API
+    SCH[Cloud Scheduler] -- OIDC --> API
+```
+
+FastAPI en Cloud Run, Vue 3 con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una
+factura, el modelo de datos y las decisiones de diseño están en [docs/arquitectura.md](docs/arquitectura.md).
+
+## Limitaciones conocidas
+
+- **Timbrado en pruebas.** Las facturas no tienen validez fiscal, y pasar a producción requiere el CSD de cada negocio
+  y la suscripción del PAC.
+- **Un solo negocio.** Hoy todos los cobros caen en una sola CLABE. Abrirlo a muchos negocios está planeado (ver "Lo
+  que sigue").
+- **Un QR no se puede revocar.** pey no lo permite. Por eso el QR dura 24 horas como máximo, y un pago que llega
+  después de cancelar queda por devolver.
+- **pey no devuelve dinero.** Las devoluciones se hacen por SPEI desde el banco del negocio y Clavis solo las registra.
+- **Pendiente de probar con dinero real:** una solicitud al celular pagada y una devolución.
+
+## Lo que sigue
+
+Clavis ya funciona de punta a punta con dinero real para un negocio. El siguiente paso es abrirlo a muchos. Cada
+negocio sube su sello digital y su CLABE, y en menos de una semana factura con validez fiscal y cobra directo a su
+cuenta:
+
+1. **Un emisor por negocio en el PAC.** Facturapi permite varios RFC en una sola cuenta: se crea la organización, se
+   sube el CSD y el negocio firma la carta manifiesto.
+2. **Una cuenta de cobro por negocio en pey.** `POST /bank-account` registra la CLABE del negocio ante Banxico, y cada
+   cobro lleva su `bankAccountId`. Los términos de pey permiten este modelo de plataforma, siempre que cada negocio
+   cobre en cuentas propias.
+3. **Precio por negocio**, con los timbres incluidos.
+
+## Evidencia
+
+| Qué | Resultado |
+| --- | --- |
+| Pruebas del API | 188 pruebas con el emulador de Firestore, con fakes de pey, Facturapi y Resend |
+| Cobros reales | 3 pagos de $0.01 por QR, con webhook, complemento de pago y recibo por correo |
+| Producción | API en Cloud Run, app y landing en Firebase Hosting, recordatorios con Cloud Scheduler |
+| Correos | Factura, recibo de pago y aviso de cancelación recibidos desde facturas@clavis.mx |
+
+## Documentación
+
+| Documento | Contenido |
+| --- | --- |
+| [docs/pruebas.md](docs/pruebas.md) | Cómo probar Clavis, en línea y en tu computadora |
+| [docs/arquitectura.md](docs/arquitectura.md) | Componentes, estados de una factura, modelo de datos y decisiones |
+| [docs/pey.md](docs/pey.md) | Cobros CoDi con pey: QR, solicitudes al celular, webhooks y respaldo |
+| [docs/cfdi.md](docs/cfdi.md) | Facturas, complementos de pago, cancelación, correos y recordatorios |
+| [docs/seguridad.md](docs/seguridad.md) | Acceso, reglas del dinero, secretos y datos personales |
+| [docs/deploy.md](docs/deploy.md) | Cómo se despliega en Google Cloud y Firebase |
+| [docs/componentes.md](docs/componentes.md) | Servicios, librerías y recursos de terceros |
+| [brand/](brand/README.md) | Logotipo y guía de uso |
+
+## Correr en local
+
+Requiere Docker y Node 22 o posterior. No usa credenciales ni toca producción.
 
 ```sh
 docker compose up --build -d --wait emulators api pey && docker compose run --rm seed
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173. The password for every account is `clavis1234`.
+Abre http://localhost:5173. La contraseña de todas las cuentas es `clavis1234`; los detalles están en
+[docs/pruebas.md](docs/pruebas.md#en-tu-computadora).
 
-| Account | Sees |
+## Equipo
+
+| Nombre | GitHub |
 | --- | --- |
-| owner@example.com | main business (local) |
-| jurado@example.com | demo account for the judges |
-| nuevo@example.com | its own sandbox, with simulated payments |
+| Jesus Salvador Arreola Rojas | [salvador-arreola](https://github.com/salvador-arreola) |
 
-Verification and password reset emails are not sent: their links appear in `docker compose logs emulators`.
-
-Shut down with `docker compose down`. Accounts you created are lost.
-
-The landing page runs apart from the app: `npm run dev:landing`, at http://localhost:5174.
-
-## CoDi QR charges
-
-Locally, charges go to a fake pey (`dev/fake_pey.py`) that signs webhooks like the real one. Pay a QR with:
-
-```sh
-curl -X POST http://localhost:9000/simulate/<QR id>              # full amount
-curl -X POST "http://localhost:9000/simulate/<QR id>?amount=0.5" # partial
-```
-
-Add `&webhook=false` (or `?webhook=false`) to skip the webhook, then use "Revisar pago" in the dashboard.
-
-A QR code cannot be revoked, so it lasts a day at most, or until the due date if that comes first (pey's minimum is
-6 minutes). The payment page asks for a fresh one whenever the last expired, up to 20 per invoice a day, and never for
-a canceled or paid invoice. Customers should always use the link, not a saved image of the code.
-
-CoDi push requests ask the customer's bank app for the remaining balance (`POST /codi/pn`). pey returns the
-transaction id up front, so the `codi.pn.payment_received` webhook is matched by it; "Revisar pago" falls back to
-`GET /transaction/{id}`, counting the charge's base amount and not the fee the payer may pay. A request cannot be
-withdrawn: it lasts 15 minutes, only one waits at a time, and an invoice gets at most 10. Accept one locally with:
-
-```sh
-curl -X POST http://localhost:9000/simulate-push/<transaction id>
-```
-
-To use the real pey, create a git-ignored `.env` at the repo root with `PEY_BASE_URL=https://api.pey.mx`, `PEY_API_KEY` and
-`PEY_WEBHOOK_SECRET`, then recreate the API with `docker compose up -d api`. pey cannot reach localhost, so use
-"Revisar pago" to fetch the payment. Charges are real money: use $0.01.
-
-## Electronic invoices (CFDI)
-
-Invoices and payment complements are stamped by [Facturapi](https://www.facturapi.io) in test mode: real UUIDs, XML and
-PDF, with no fiscal validity. The API refuses live keys. Put your test key in the root `.env` as
-`FACTURAPI_KEY=sk_test_...` and recreate the API (`docker compose up -d api`); without it, invoices cannot be created.
-The form's "Usar cliente de prueba del SAT" link fills in SAT's test taxpayer.
-
-The flow: the invoice is stamped (PPD, payment form 99) before it is saved, so one the SAT rejects is never charged.
-Each payment then gets its payment complement, oldest first, keyed by the pey transaction so retries never stamp twice.
-Only unpaid invoices can be canceled.
-
-Every invoice has a due date (a week from today by default, printed on the CFDI as its payment conditions). It lasts
-until the end of that day in Mexico City; after it, an invoice with a balance shows as "Vencida". The dashboard adds
-the overdue amount, what was collected today and the average time from issuing to full payment.
-
-## Customer emails
-
-When an invoice has the customer's email, Clavis sends it through [Resend](https://resend.com) from its own domain:
-the invoice PDF and XML plus a button to pay it with CoDi. Each stamped payment complement goes out as a receipt with
-the remaining balance. When the SAT accepts a cancellation, the customer is told not to pay the QR or push requests
-they still hold, with the SAT's cancellation acknowledgment attached. A failed email never blocks the invoice or the payment; the detail panel shows the outcome and
-can send it again (five times per invoice), also to a new address. Only the owner can email third parties: sandboxes
-and the demo account can only email their own verified address, so a public sign-up cannot use the domain for spam.
-
-Locally, emails go to a fake Resend in the pey container: `curl localhost:9000/emails` lists them.
-
-## Payment reminders
-
-Invoices with a balance get an email the day before their due date, and an email plus a CoDi push request 1, 3 and 7
-days after it. Cloud Scheduler calls `POST /api/jobs/reminders` Monday to Saturday at 10:00 Mexico City (a step that
-falls on a Sunday goes out on Monday; after missed runs only the latest step goes out). The call carries a
-Google-signed OIDC token for `JOB_SERVICE_ACCOUNT` and `JOB_AUDIENCE`. Each step is claimed in a transaction first,
-so it is sent once. The panel shows the history and the next reminder, can turn them off per invoice, and can send
-one now (five per invoice). A push still waiting for an answer is not repeated. Run the job locally with:
-
-```sh
-docker compose exec api python -c "from app import reminders; print(reminders.run())"
-```
-
-## Privacy notice
-
-The full notice is at https://clavis.mx/privacidad, a second page of the landing build (`frontend/src/views/Privacy.vue`,
-served by a hosting rewrite with no redirects), following the Ley Federal de
-Protección de Datos Personales en Posesión de los Particulares (2025). The responsible party and contact address live in
-`frontend/src/lib/privacy.ts`. Short notices sit where data is collected (sign-up and sign-in, the invoice form), and the
-landing, dashboard, payment page and every email link to the full one. Requests go to privacy@clavis.mx.
-
-## Refunds
-
-pey cannot send money back: a settled CoDi transfer is final and refunds go out from the business's own bank. Two cases
-are set aside as "por devolver": a payment on a canceled invoice, and the excess of an overpayment (the part beyond the
-balance, which never entered a payment complement). The dashboard shows the payer's CLABE and bank from the webhook and
-the amount; after the SPEI transfer, its tracking key is registered and the refund shows as sent, with a link to
-Banxico's CEP. Refunding an overpayment brings the invoice back to its total.
-
-## Error reporting
-
-With `SENTRY_DSN` set, the API reports unhandled errors, 5xx responses and `logging` errors to Sentry, tagged with the
-Cloud Run revision (`backend/app/monitoring.py`). Customer data stays out: no request or provider bodies, no user info
-or cookies, and no local variables in stack traces. Without the variable, as in local runs and tests, nothing is sent.
-
-## Tests
-
-```sh
-cd backend
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 .venv/bin/python -m pytest
-```
-
-Without the emulator, the tests that need Firestore are skipped.
+Aviso de privacidad: [clavis.mx/privacidad](https://clavis.mx/privacidad).
