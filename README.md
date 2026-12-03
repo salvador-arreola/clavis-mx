@@ -132,6 +132,8 @@ El recorrido paso a paso está en [docs/pruebas.md](docs/pruebas.md).
   simulación y el servidor rechaza cualquier mezcla.
 - **Cada cuenta ve solo su negocio.** El servidor asigna el negocio según el correo verificado, y las reglas de
   Firestore lo hacen cumplir en el navegador.
+- **Protección contra abuso.** Cloudflare está delante de los dos dominios y del API, con un límite de 100 peticiones
+  cada 10 segundos.
 - **Topes.** La cuenta de demostración cobra hasta $1.00 por factura y 30 cobros al día. La pantalla de pago pública
   genera hasta 20 QR por factura al día. Hay un máximo de 10 solicitudes al celular por factura.
 - **Correos solo a quien corresponde.** El sandbox y la cuenta de demostración solo pueden escribir a su propio correo
@@ -149,18 +151,21 @@ flowchart LR
       L[Landing<br>clavis.mx]
       A[App Vue<br>app.clavis.mx]
     end
+    L & A --> CF[Cloudflare<br>proxy y límite de peticiones]
+    CF --> HO[Firebase Hosting]
+    CF -- /api --> API[API FastAPI<br>Cloud Run]
     A -- Firebase Auth --> AU[(Firebase Auth)]
     A -- lectura en vivo --> FS[(Firestore)]
-    A -- /api --> API[API FastAPI<br>Cloud Run]
     API --> FS
     API --> PEY[pey<br>CoDi]
     API --> FAC[Facturapi<br>CFDI]
     API --> RS[Resend<br>correo]
-    PEY -- webhooks firmados --> API
+    PEY -- webhooks firmados --> CF
     SCH[Cloud Scheduler] -- OIDC --> API
 ```
 
-FastAPI en Cloud Run, Vue 3 con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una
+Cloudflare recibe todo el tráfico de clavis.mx y app.clavis.mx, incluido el API, y limita a 100 peticiones cada 10
+segundos (después responde 429) para frenar ataques de denegación de servicio. Detrás están FastAPI en Cloud Run, Vue 3 con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una
 factura, el modelo de datos y las decisiones de diseño están en [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Limitaciones conocidas

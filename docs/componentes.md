@@ -13,7 +13,7 @@ repositorio registra el trabajo desde el primer commit. Esto es lo que Clavis us
 | [Google Cloud](https://cloud.google.com) | Cloud Run, Cloud Build, Artifact Registry, Secret Manager y Cloud Scheduler |
 | [Firebase](https://firebase.google.com) | Hosting, Authentication y Firestore |
 | [Sentry](https://sentry.io) | Reporte de errores del API |
-| [Cloudflare](https://www.cloudflare.com) | DNS y correo del dominio |
+| [Cloudflare](https://www.cloudflare.com) | DNS, proxy de los dos dominios y del API, protección contra DDoS, límite de peticiones y correo del dominio |
 
 ## Librerías del API (Python)
 

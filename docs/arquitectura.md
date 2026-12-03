@@ -9,21 +9,23 @@ flowchart LR
       A[App Vue<br>app.clavis.mx]
       PG[Pantalla de pago<br>/pagar/token]
     end
+    L & A & PG --> CF[Cloudflare<br>proxy, DDoS y límite de peticiones]
+    CF --> HO[Firebase Hosting]
+    CF -- /api --> API[API FastAPI<br>Cloud Run]
     A -- Firebase Auth --> AU[(Firebase Auth)]
     A -- lectura en vivo --> FS[(Firestore)]
-    A -- /api --> API[API FastAPI<br>Cloud Run]
-    PG -- /api/public --> API
     API --> FS
     API --> PEY[pey<br>CoDi]
     API --> FAC[Facturapi<br>CFDI]
     API --> RS[Resend<br>correo]
     API -. errores .-> SEN[Sentry]
-    PEY -- webhooks firmados --> API
+    PEY -- webhooks firmados --> CF
     SCH[Cloud Scheduler] -- OIDC --> API
 ```
 
 | Pieza | Tecnología | Papel |
 | --- | --- | --- |
+| Borde | Cloudflare | DNS y proxy de clavis.mx y app.clavis.mx, incluido el API: protección contra DDoS y límite de 100 peticiones cada 10 segundos (después responde 429) |
 | Landing | Vue 3 + Vite, Firebase Hosting (`clavis-mx`) | Presentación, demostración de un pago y aviso de privacidad |
 | App | Vue 3 + Vite + TypeScript, Firebase Hosting (`app-clavis-mx`) | Tablero, facturas, cobros y pantalla de pago pública |
 | API | FastAPI en Cloud Run (`clavis-api`) | Toda escritura: facturas, cobros, webhooks, correos y tareas programadas |
@@ -35,7 +37,8 @@ flowchart LR
 | Tareas | Cloud Scheduler | Recordatorios de lunes a sábado a las 10:00 |
 | Errores | Sentry | Reporte de errores del API, sin datos de clientes |
 
-Hosting reenvía `app.clavis.mx/api/**` al servicio de Cloud Run, así que la app y el API comparten origen.
+Toda petición a clavis.mx y app.clavis.mx pasa primero por Cloudflare, incluidas las del API y los webhooks de pey.
+Después, Hosting reenvía `app.clavis.mx/api/**` al servicio de Cloud Run, así que la app y el API comparten origen.
 
 ## Roles y negocios
 

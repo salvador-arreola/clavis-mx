@@ -108,7 +108,10 @@ En la consola de Firebase:
 - **Authentication:** habilita correo y contraseña y Google; agrega `clavis.mx` y `app.clavis.mx` como dominios
   autorizados.
 - **Hosting:** agrega `app.clavis.mx` como dominio del sitio `app-clavis-mx`. Crea sus registros en Cloudflare como
-  **solo DNS** (nube gris), para que se emita el certificado y ningún reto de bots bloquee los webhooks de pey.
+  **solo DNS** (nube gris) mientras Firebase emite el certificado.
+- **Cloudflare:** después activa el proxy (nube naranja) en clavis.mx y app.clavis.mx, con una regla de límite de 100
+  peticiones cada 10 segundos (responde 429). No actives retos de bots en `/api/webhooks/pey`: pey no puede resolverlos
+  y los avisos de pago se perderían.
 - **Google en nuestro dominio:** en Google Cloud, APIs y servicios, Credenciales, agrega al cliente web de OAuth el origen
   `https://app.clavis.mx` y la URI de redirección `https://app.clavis.mx/__/auth/handler`. Hazlo **antes** de compilar con
   `VITE_FIREBASE_AUTH_DOMAIN=app.clavis.mx`, o el acceso con Google falla con `redirect_uri_mismatch`. Conserva las

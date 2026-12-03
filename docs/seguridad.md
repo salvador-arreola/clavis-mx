@@ -25,6 +25,12 @@
 - **Tareas programadas autenticadas.** La de recordatorios solo acepta un token OIDC de Google para la cuenta de servicio
   y la audiencia configuradas.
 
+## Protección contra abuso
+
+Cloudflare está delante de clavis.mx y app.clavis.mx, incluido el API (`app.clavis.mx/api/`). Absorbe ataques de
+denegación de servicio y limita a 100 peticiones cada 10 segundos; pasado el límite responde 429. Los webhooks de pey
+también pasan por ahí, sin retos de bots que los bloqueen.
+
 ## Topes
 
 | Qué | Límite |
