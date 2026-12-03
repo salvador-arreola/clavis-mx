@@ -6,3 +6,5 @@ httpx>=0.27,<1
 # Verifying Cloud Scheduler's OIDC tokens (google-auth comes with firebase-admin)
 requests>=2.31,<3
 standardwebhooks>=1.0,<2
+# Error reporting; the FastAPI integration turns on by itself
+sentry-sdk==2.75.0

@@ -1,9 +1,11 @@
 from fastapi import Depends, FastAPI
 from firebase_admin import auth
 
-from . import invoices, jobs, webhooks
+from . import invoices, jobs, monitoring, webhooks
 from .access import resolve
 from .auth import current_token
+
+monitoring.setup()  # before the app exists, so the FastAPI integration hooks in
 
 app = FastAPI(title="Clavis API", docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(invoices.router)

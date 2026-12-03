@@ -74,6 +74,8 @@ import { privacyUpdated, responsible } from '../lib/privacy'
           <li><strong>Koshi, S.A. de C.V. (pey)</strong>: generación de cobros CoDi y aviso de pagos recibidos.</li>
           <li><strong>Facturapi</strong>: proveedor de certificación (PAC) para timbrar facturas y complementos de pago.</li>
           <li><strong>Resend</strong>: envío de correos electrónicos, en Estados Unidos.</li>
+          <li><strong>Sentry</strong>: registro de errores del servidor para detectarlos y corregirlos, en Estados Unidos.
+            Excluimos de esos registros el contenido de las facturas, los datos de contacto y las direcciones IP.</li>
         </ul>
         <p>Además, sin necesidad de tu consentimiento, conforme al artículo 36 de la Ley:</p>
         <ul>

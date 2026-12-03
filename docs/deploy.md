@@ -139,6 +139,9 @@ gcloud run deploy clavis-api --image $IMAGE --project $PROJECT --region $REGION 
 Add `;JOB_AUDIENCE=$JOB_URL;JOB_SERVICE_ACCOUNT=$JOB_SA` for the reminder job.
 Add `;MAIL_FROM=Clavis <facturas@clavis.mx>` with an address on the domain verified in Resend, and
 `;APP_URL=https://app.clavis.mx` for the payment links in emails (that is also the default).
+Add `;SENTRY_DSN=https://...ingest.us.sentry.io/...` to report errors to Sentry (without it nothing is sent). Each
+event carries the Cloud Run revision as its release; `SENTRY_TRACES_SAMPLE_RATE` (default `0.1`) sets how many requests
+are traced, and `SENTRY_ENVIRONMENT` (default `production`) names the environment.
 
 Replace `OWNER` and `DEMO` with the real emails, or leave them out: then no account can charge. To settle into a
 specific account, add `;PEY_BANK_ACCOUNT_ID=...`. The service is public because its IAM invoker check is disabled; a new
