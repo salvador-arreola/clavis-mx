@@ -6,7 +6,7 @@ import QrCode from './QrCode.vue'
 import ReminderPanel, { type Reminders } from './ReminderPanel.vue'
 import { db } from '../lib/db'
 import { money, parseCents, statusLabel } from '../lib/money'
-import { privacyPath } from '../lib/privacy'
+import { privacyUrl } from '../lib/privacy'
 import { api } from '../lib/session'
 
 interface Invoice {
@@ -234,7 +234,7 @@ const copy = () => run(async () => {
       <button class="btn primary" :disabled="busy">{{ busy ? 'Timbrando…' : 'Facturar y cobrar' }}</button>
     </fieldset>
     <p class="muted privacy">Clavis usa los datos de tu cliente para timbrar su factura, cobrarle por CoDi y enviarle
-      comprobantes y recordatorios, conforme al <RouterLink :to="privacyPath">aviso de privacidad</RouterLink>.</p>
+      comprobantes y recordatorios, conforme al <a :href="privacyUrl">aviso de privacidad</a>.</p>
   </form>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="notice" role="status">{{ notice }}</p>

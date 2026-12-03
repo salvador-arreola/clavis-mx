@@ -6,4 +6,5 @@ export const responsible = {
   email: 'privacy@clavis.mx',
 }
 export const privacyUpdated = '2 de diciembre de 2026'
-export const privacyPath = '/privacidad'
+// The notice lives on clavis.mx; the app and emails link to it.
+export const privacyUrl: string = import.meta.env.VITE_PRIVACY_URL || 'https://clavis.mx/privacidad'

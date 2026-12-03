@@ -47,7 +47,7 @@ def _day(iso: str) -> str:
 
 
 def _privacy_url() -> str:
-    return f"{os.getenv('APP_URL', 'https://app.clavis.mx')}/privacidad"
+    return os.getenv("PRIVACY_URL", "https://clavis.mx/privacidad")
 
 
 def _pay_url(invoice: dict) -> str:

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import BrandMark from '../components/BrandMark.vue'
 import Invoices from '../components/Invoices.vue'
+import { privacyUrl } from '../lib/privacy'
 import { access, authMessage, loadAccess, logout, refreshVerification, resendVerification, sessionError, user } from '../lib/session'
 
 const message = ref('')
@@ -34,7 +35,7 @@ async function act(action: () => unknown, done = '') {
       <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'"
         :own-email="access.role === 'owner' ? null : (user?.emailVerified ? user.email : '')" />
     </template>
-    <p class="muted"><RouterLink to="/privacidad">Aviso de privacidad</RouterLink></p>
+    <p class="muted"><a :href="privacyUrl">Aviso de privacidad</a></p>
   </main>
 </template>
 

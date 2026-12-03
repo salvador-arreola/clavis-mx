@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { privacyPath, responsible } from '../lib/privacy'
+import { privacyUrl, responsible } from '../lib/privacy'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
@@ -73,7 +73,7 @@ const submit = () => run(async () => {
     <p v-if="mode !== 'reset'" class="notice muted">
       {{ responsible.name }} es responsable de tus datos. Usamos tu nombre y correo, o los de tu cuenta de Google, solo para
       darte acceso a Clavis y avisarte sobre tu cuenta; no los usamos para publicidad. Para limitar su uso escribe a
-      {{ responsible.email }}. Consulta el <RouterLink :to="privacyPath">aviso de privacidad</RouterLink>.
+      {{ responsible.email }}. Consulta el <a :href="privacyUrl">aviso de privacidad</a>.
     </p>
     <div class="alt">
       <button class="link" v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
