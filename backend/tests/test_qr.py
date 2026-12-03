@@ -54,7 +54,7 @@ CUSTOMER = {"legalName": "ESCUELA KEMPER URGATE", "taxId": "EKU9003173C9", "taxS
 
 
 def body(**change):
-    return {"customer": CUSTOMER, "concept": "Servicio", "totalCents": 15000, **change}
+    return {"customer": CUSTOMER, "concept": "Servicio", "totalCents": 15000, "contactConsent": True, **change}
 
 
 def new(api, cents=15000):

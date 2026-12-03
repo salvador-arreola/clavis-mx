@@ -43,6 +43,9 @@ const confirming = ref(false)
 const motive = ref<'02' | '03'>('03')
 const trackingKeys = ref<Record<string, string>>({})
 const mailTo = ref('')
+const mailConsent = ref(false)
+// A new address needs the customer's consent (pey's terms; the server checks it too).
+const newAddress = computed(() => !!mailTo.value.trim() && mailTo.value.trim().toLowerCase() !== (props.invoice.customer?.email ?? '').toLowerCase())
 const date = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
 
 const cfdi = computed(() => props.invoice.cfdi)
@@ -125,10 +128,11 @@ const canEmail = computed(() => cfdi.value?.status === 'valid' && !cancel.value)
 const sendEmail = () => run(async () => {
   const email = mailTo.value.trim()
   await api(`/invoices/${props.invoice.id}/email`, {
-    method: 'POST', body: JSON.stringify(email && email !== props.invoice.customer?.email ? { email } : {}),
+    method: 'POST', body: JSON.stringify(email && email !== props.invoice.customer?.email ? { email, consent: mailConsent.value } : {}),
     headers: { 'Content-Type': 'application/json' },
   })
   notice.value = `Factura enviada a ${email}.`
+  mailConsent.value = false
 }, 'email')
 const mailText = (mail: Mail) => mail.status === 'sent'
   ? `Enviada a ${mail.to} · ${date.format(mail.at.toDate())}`
@@ -164,6 +168,10 @@ const registerRefund = (p: Payment) => run(async () => {
       <p v-else class="muted">Sin enviar. El correo lleva la factura y el enlace para pagarla con CoDi.</p>
       <form v-if="canEmail" class="mail" @submit.prevent="sendEmail">
         <label>Correo <input v-model="mailTo" type="email" required maxlength="254" autocomplete="off" /></label>
+        <label v-if="newAddress" class="consent">
+          <input v-model="mailConsent" type="checkbox" required />
+          <span>Mi cliente aceptó recibir su factura y avisos en este correo.</span>
+        </label>
         <button class="btn" :disabled="busy" :aria-busy="pending === 'email'">{{ pending === 'email' ? 'Enviando…' : invoice.mail ? 'Reenviar' : 'Enviar por correo' }}</button>
       </form>
     </template>
@@ -256,5 +264,7 @@ h3:not(:first-child) { margin-top: .5rem; }
 .spei { display: grid; gap: .1rem; margin: 0; }
 .spei dt { color: var(--muted); font-size: .875rem; } .spei dd { margin: 0 0 .4rem; min-width: 0; }
 .send, .mail { display: grid; gap: .5rem; }
+.consent { display: flex; align-items: flex-start; gap: .6rem; font-weight: 400; line-height: 1.45; }
+.consent input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin-top: .1rem; }
 .caps { text-transform: uppercase; }
 </style>

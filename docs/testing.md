@@ -12,7 +12,8 @@ factura queda conciliada. Es una demostración visual, no un cobro.
 1. Entra a [app.clavis.mx](https://app.clavis.mx/login?modo=registro) y crea una cuenta con tu correo o con Google.
    Entras a un espacio de prueba propio: nadie más ve tus facturas y los pagos son simulados.
 2. Presiona **Nueva factura** y luego **Usar cliente de prueba del SAT**, que llena los datos fiscales del contribuyente
-   de pruebas. Escribe un concepto y un monto, y presiona **Facturar y cobrar**.
+   de pruebas. Escribe un concepto y un monto, marca la casilla de consentimiento del cliente (aparece cuando hay correo
+   o celular) y presiona **Facturar y cobrar**.
    - El botón muestra "Timbrando factura…" mientras el PAC emite el CFDI, y después "Generando QR…".
    - La factura aparece en la lista y se abre su detalle con el QR. Es un QR de simulación: ningún banco lo puede leer.
 3. En la pestaña **Factura** están el folio fiscal (UUID), el PDF y el XML del CFDI, timbrados en el modo de pruebas del
@@ -82,7 +83,7 @@ python3 -m venv .venv
 FIRESTORE_EMULATOR_HOST=127.0.0.1:8081 .venv/bin/python -m pytest
 ```
 
-Son 188 pruebas que corren contra el emulador de Firestore, con pey, Facturapi y Resend falsos. Cubren:
+Son 194 pruebas que corren contra el emulador de Firestore, con pey, Facturapi y Resend falsos. Cubren:
 
 - conciliación por webhook y por consulta, pagos parciales, de más y duplicados;
 - complementos de pago en orden y sin duplicados;

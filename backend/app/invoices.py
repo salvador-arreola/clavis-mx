@@ -34,9 +34,15 @@ class Customer(BaseModel):
     phone: str | None = Field(default=None, pattern=r"^[0-9]{10}$")  # for CoDi push requests
 
 
+# pey's terms (clause 9.2) make Clavis answer for the payer's consent before their phone or email is used. The
+# business confirms it in the form, and each confirmation is recorded with who gave it and when.
+CONSENT_REQUIRED = "Confirma que tu cliente aceptó recibir cobros y avisos en este correo o celular"
+
+
 class NewInvoice(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     customer: Customer
+    contactConsent: bool = False  # required when the customer has an email or a phone
     concept: str = Field(min_length=1, max_length=40)
     totalCents: int = Field(strict=True, ge=1, le=100_000_000)
     dueDate: date | None = None  # last day to pay; defaults to a week from today
@@ -53,10 +59,12 @@ class NewInvoice(BaseModel):
 class Resend(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     email: str | None = Field(default=None, max_length=254, pattern=EMAIL)  # new address, or keep the one on file
+    consent: bool = False  # required for a new address
 
 
 class Push(BaseModel):
     phone: str | None = Field(default=None, pattern=r"^[0-9]{10}$")  # new number, or keep the one on file
+    consent: bool = False  # required for a new number
 
 
 class Refund(BaseModel):
@@ -100,6 +108,9 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
     if access.role == "demo" and body.totalCents > store.DEMO_MAX_CENTS:
         raise HTTPException(422, "La cuenta demo permite cobros de hasta $1.00")
     customer = body.customer.model_dump(exclude_none=True)
+    contacts = {channel: customer[channel] for channel in ("email", "phone") if customer.get(channel)}
+    if contacts and not body.contactConsent:
+        raise HTTPException(422, CONSENT_REQUIRED)
     try:
         notify.check_recipient(access.role, access.email, customer.get("email"))
     except notify.NotAllowed as e:
@@ -110,7 +121,8 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
         # Stamp first: an invoice the SAT rejects is never saved or charged.
         due = body.dueDate or store.today() + timedelta(days=7)
         stamped = cfdi.stamp_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, due)
-        store.create_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, stamped, due)
+        store.create_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, stamped, due,
+                             consent=store.consent_record(access, contacts) if contacts else None)
     except store.QuotaExceeded:
         raise HTTPException(429, "Tu espacio de prueba llegó a su límite de facturas")
     except facturapi.FacturapiError as e:
@@ -137,9 +149,14 @@ def create_qr(invoice_id: str, access: Access = Depends(can_invoice)):
 def send_push(invoice_id: str, body: Push, access: Access = Depends(can_invoice)):
     """Send a CoDi payment request to the customer's phone, for the remaining balance."""
     try:
-        phone = body.phone or (store.get_invoice(access.bid, invoice_id).get("customer") or {}).get("phone")
+        on_file = (store.get_invoice(access.bid, invoice_id).get("customer") or {}).get("phone")
+        phone = body.phone or on_file
         if not phone:
             raise HTTPException(422, "Escribe el celular del cliente (10 dígitos)")
+        if phone != on_file:
+            if not body.consent:
+                raise HTTPException(422, CONSENT_REQUIRED)
+            store.add_consent(access.bid, invoice_id, store.consent_record(access, {"phone": phone}))
         return charges.send_push(access.bid, invoice_id, phone, demo=access.role == "demo")
     except store.NotFound:
         raise HTTPException(404, "Factura no encontrada")
@@ -226,6 +243,10 @@ def email_invoice(invoice_id: str, body: Resend, access: Access = Depends(can_in
             raise HTTPException(409, "La factura está cancelada")
         if (invoice.get("cfdi") or {}).get("status") != "valid":
             raise HTTPException(409, "La factura aún no está timbrada")
+        if body.email and body.email.lower() != ((invoice.get("customer") or {}).get("email") or "").lower():
+            if not body.consent:
+                raise HTTPException(422, CONSENT_REQUIRED)
+            store.add_consent(access.bid, invoice_id, store.consent_record(access, {"email": body.email}))
         if body.email:
             store.set_customer_email(access.bid, invoice_id, body.email)
         mail = notify.invoice(access.bid, invoice_id)
