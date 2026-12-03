@@ -1,0 +1,73 @@
+# Checks every pull request and every push to main: API tests against the Firestore emulator, both frontend builds
+# (which include the type check) and a secret scan of the history. No job gets cloud credentials.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test against the Firestore emulator
+        env:
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8081
+        run: |
+          docker compose up --build -d --wait emulators
+          cd backend
+          pip install -q -r requirements-dev.txt
+          python -m pytest -q -rs | tee /tmp/tests.txt
+          # A skipped test means the emulator was not reached: fail rather than pass with less coverage.
+          if grep -q SKIPPED /tmp/tests.txt; then echo "::error::Some tests were skipped"; exit 1; fi
+
+  frontend:
+    name: Frontend builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: App
+        run: npm run build
+      - name: Landing
+        run: npm run build:landing
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

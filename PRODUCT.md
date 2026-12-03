@@ -67,7 +67,7 @@ which invoice it settles. Built on that:
 
 - **Name and logo:** the name is Clavis, Latin for "key". The logo is the "Cerradura C" symbol, a C that is also a
   keyhole seen from the side. It uses navy `#1e3a5f`, with the wordmark in IBM Plex Sans SemiBold. Masters and usage
-  rules are in `brand/` (`brand/README.md`).
+  rules are in `assets/brand/` (`assets/brand/README.md`).
 - **Voice:** Mexican Spanish, addressing the user as "tú". Plain and direct, with no fiscal jargon the user doesn't
   need.
 - **Demo honesty:** always say that invoices are stamped in test mode and that the demo account's charges use real

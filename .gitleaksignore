@@ -1,0 +1,4 @@
+# Made-up webhook secrets for the local fake pey and the tests; they sign nothing outside this repo.
+dcaa21d0f9d85bda660bf467cbd058d0252c676c:compose.yaml:generic-api-key:42
+dcaa21d0f9d85bda660bf467cbd058d0252c676c:backend/tests/test_qr.py:generic-api-key:17
+dcaa21d0f9d85bda660bf467cbd058d0252c676c:backend/tests/test_qr.py:generic-api-key:172
