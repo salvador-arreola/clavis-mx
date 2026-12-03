@@ -5,7 +5,7 @@ import { privacyUpdated, responsible } from '../lib/privacy'
 
 <template>
   <div class="page">
-    <header class="wrap top"><RouterLink to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink></header>
+    <header class="wrap top"><a href="/" aria-label="Clavis, inicio"><BrandMark /></a></header>
     <main class="wrap doc">
       <h1>Aviso de privacidad</h1>
       <p class="muted">Última actualización: {{ privacyUpdated }}</p>

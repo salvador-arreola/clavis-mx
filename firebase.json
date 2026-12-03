@@ -59,7 +59,8 @@
             }
           ]
         }
-      ]
+      ],
+      "cleanUrls": true
     },
     {
       "site": "app-clavis-mx",
@@ -124,6 +125,13 @@
               "value": "public, max-age=31536000, immutable"
             }
           ]
+        }
+      ],
+      "redirects": [
+        {
+          "source": "/privacidad",
+          "destination": "https://clavis.mx/privacidad",
+          "type": 301
         }
       ]
     }

@@ -5,7 +5,7 @@ import BrandMark from '../components/BrandMark.vue'
 import QrCode from '../components/QrCode.vue'
 import { money } from '../lib/money'
 import { ApiError, api } from '../lib/session'
-import { privacyPath } from '../lib/privacy'
+import { privacyUrl } from '../lib/privacy'
 
 interface Charge {
   concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean
@@ -72,7 +72,7 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
         <p v-else>No hay un cobro activo. Pide uno nuevo a quien te cobra.</p>
       </template>
     </template>
-    <p class="muted foot"><RouterLink :to="privacyPath">Aviso de privacidad</RouterLink></p>
+    <p class="muted foot"><a :href="privacyUrl">Aviso de privacidad</a></p>
   </main>
 </template>
 
