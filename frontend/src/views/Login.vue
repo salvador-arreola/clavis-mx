@@ -13,6 +13,7 @@ const password = ref('')
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
+const pending = ref<'google' | 'form' | ''>('')
 const title = computed(() => ({ login: 'Iniciar sesión', register: 'Crear cuenta', reset: 'Recuperar contraseña' })[mode.value])
 
 function go(next: Mode) {
@@ -20,10 +21,11 @@ function go(next: Mode) {
   error.value = notice.value = ''
 }
 
-async function run(action: () => Promise<unknown>) {
+async function run(action: () => Promise<unknown>, key: 'google' | 'form' = 'form') {
   error.value = notice.value = ''
   busy.value = true
-  try { await action() } catch (e) { error.value = authMessage(e) } finally { busy.value = false }
+  pending.value = key
+  try { await action() } catch (e) { error.value = authMessage(e) } finally { busy.value = false; pending.value = '' }
 }
 
 const submit = () => run(async () => {
@@ -50,7 +52,7 @@ const submit = () => run(async () => {
     <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
     <h1>{{ title }}</h1>
     <template v-if="mode !== 'reset'">
-      <button class="btn" type="button" :disabled="busy" @click="run(loginWithGoogle)">Continuar con Google</button>
+      <button class="btn" type="button" :disabled="busy" :aria-busy="pending === 'google'" @click="run(loginWithGoogle, 'google')">Continuar con Google</button>
       <p class="or">o con tu correo</p>
     </template>
     <form @submit.prevent="submit">
@@ -67,7 +69,7 @@ const submit = () => run(async () => {
       <small v-if="mode === 'register'" id="password-hint" class="muted">Mínimo 8 caracteres.</small>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>
-      <button class="btn primary" :disabled="busy">{{ mode === 'reset' ? 'Enviar enlace' : title }}</button>
+      <button class="btn primary" :disabled="busy" :aria-busy="pending === 'form'">{{ pending === 'form' ? (mode === 'login' ? 'Entrando…' : mode === 'register' ? 'Creando cuenta…' : 'Enviando…') : mode === 'reset' ? 'Enviar enlace' : title }}</button>
     </form>
     <div class="alt">
       <button class="link" v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
@@ -85,6 +87,12 @@ const submit = () => run(async () => {
 aside { display: none; }
 main { display: grid; align-content: center; justify-items: center; padding: 2rem 16px; }
 .box { width: 100%; max-width: 400px; display: grid; gap: 1.25rem; }
+/* Arrival: the form builds top to bottom, the aside's line settles a beat later */
+.box > * { animation: rise .4s var(--ease-out) both; }
+.box > :nth-child(2) { animation-delay: 40ms; } .box > :nth-child(3) { animation-delay: 80ms; }
+.box > :nth-child(4) { animation-delay: 120ms; } .box > :nth-child(n + 5) { animation-delay: 160ms; }
+.big { animation: rise .6s var(--ease-out) .15s both; }
+@media (prefers-reduced-motion: reduce) { .box > *, .big { animation-name: fade; } }
 h1 { font-size: 1.9rem; }
 form { display: grid; gap: 1rem; }
 .or { text-align: center; color: var(--muted); }

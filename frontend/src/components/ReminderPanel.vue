@@ -17,6 +17,7 @@ const props = defineProps<{
 const schedule = [['before', -1, 'Un día antes'], ['d1', 1, '1 día vencida'], ['d3', 3, '3 días vencida'], ['d7', 7, '7 días vencida']] as const
 const label = (name: string) => schedule.find(([key]) => key === name)?.[2] ?? 'Enviado a mano'
 const busy = ref(false)
+const sending = ref(false)
 const error = ref('')
 const notice = ref('')
 const dateLabel = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -75,8 +76,11 @@ const toggle = () => run(async () => {
   })
 })
 const remind = () => run(async () => {
-  await api(`/invoices/${props.invoice.id}/remind`, { method: 'POST' })
-  notice.value = 'Recordatorio enviado.'
+  sending.value = true
+  try {
+    await api(`/invoices/${props.invoice.id}/remind`, { method: 'POST' })
+    notice.value = 'Recordatorio enviado.'
+  } finally { sending.value = false }
 })
 </script>
 
@@ -96,7 +100,7 @@ const remind = () => run(async () => {
         <span :class="{ error: step.status === 'failed' }">{{ step.status === 'sending' ? 'Enviando…' : describe(step) }}</span>
       </li>
     </ol>
-    <button v-if="open && reachable" class="btn" :disabled="busy" @click="remind">Enviar recordatorio ahora</button>
+    <button v-if="open && reachable" class="btn" :disabled="busy" :aria-busy="sending" @click="remind">{{ sending ? 'Enviando…' : 'Enviar recordatorio ahora' }}</button>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
   </section>

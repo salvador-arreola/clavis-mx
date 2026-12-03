@@ -13,6 +13,7 @@ async function act(action: () => unknown, done = '') {
 </script>
 
 <template>
+  <div class="dash">
   <header class="bar"><div class="wrap">
     <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
     <span class="who muted">{{ user?.email }}</span>
@@ -25,18 +26,23 @@ async function act(action: () => unknown, done = '') {
       <button class="btn" @click="act(refreshVerification)">Ya lo verifiqué</button>
     </section>
     <p v-if="message" role="status">{{ message }}</p>
-    <h1>Cobranza</h1>
+    <!-- Invoices teleports its "Nueva factura" button into this row -->
+    <div class="title"><h1>Cobranza</h1><div id="page-actions"></div></div>
     <p v-if="sessionError" class="error" role="alert">{{ sessionError }} <button class="btn" @click="loadAccess">Reintentar</button></p>
     <p v-else-if="!access">Cargando…</p>
     <template v-else>
-      <p v-if="access.role === 'sandbox'" class="info"><strong>Espacio de prueba.</strong> Los pagos son simulados: no se mueve dinero y ningún banco puede leer estos QR.</p>
-      <p v-else-if="access.role === 'demo'" class="info">Cuenta de demostración.</p>
-      <p class="info">Las facturas y los complementos de pago se timbran en el <strong>modo de pruebas</strong> del PAC: tienen UUID, XML y PDF, pero no tienen validez fiscal.</p>
+      <!-- One notice for everything that is not real yet: where the money goes and what the invoices are worth -->
+      <div class="info modes">
+        <p v-if="access.role === 'sandbox'"><strong>Espacio de prueba.</strong> Los pagos son simulados: no se mueve dinero y ningún banco puede leer estos QR.</p>
+        <p v-else-if="access.role === 'demo'"><strong>Cuenta de demostración.</strong> Los cobros son con dinero real, de hasta $1.00 por factura.</p>
+        <p><strong>Modo de pruebas del PAC.</strong> Las facturas y los complementos de pago tienen UUID, XML y PDF, pero no tienen validez fiscal.</p>
+      </div>
       <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'"
         :own-email="access.role === 'owner' ? null : (user?.emailVerified ? user.email : '')" />
     </template>
     <p class="muted"><a :href="privacyUrl">Aviso de privacidad</a></p>
   </main>
+  </div>
 </template>
 
 <style scoped>
@@ -46,4 +52,6 @@ async function act(action: () => unknown, done = '') {
 .body { display: grid; gap: 1.25rem; padding-block: 1.75rem 4rem; }
 .body > * { min-width: 0; }
 h1 { font-size: 2rem; }
+.title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+.modes { display: grid; gap: .35rem; }
 </style>
