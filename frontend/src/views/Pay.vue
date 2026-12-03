@@ -6,7 +6,10 @@ import QrCode from '../components/QrCode.vue'
 import { money } from '../lib/money'
 import { ApiError, api } from '../lib/session'
 
-interface Charge { concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean; dueDate: string | null }
+interface Charge {
+  concept: string; status: string; remainingCents: number; qrString: string | null; simulated: boolean
+  dueDate: string | null; payable: boolean
+}
 const dueLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date())
 const dueText = (iso: string) => `${iso < today ? 'Venció el' : 'Paga antes del'} ${dueLabel.format(new Date(`${iso}T12:00:00Z`))}`
@@ -15,11 +18,17 @@ const charge = ref<Charge | null>(null)
 const error = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
+let renewedAt = 0
 
 async function load() {
   let next = 3000
   try {
     charge.value = await api<Charge>(`/public/pay/${encodeURIComponent(token)}`)
+    // QR codes last a day at most: ask for a fresh one when the last expired (at most once a minute).
+    if (charge.value.payable && Date.now() - renewedAt > 60_000) {
+      renewedAt = Date.now()
+      charge.value = await api<Charge>(`/public/pay/${encodeURIComponent(token)}/qr`, { method: 'POST' })
+    }
     error.value = ''
     if (charge.value.remainingCents === 0) return
   } catch (e) {

@@ -126,7 +126,8 @@ def invoice(bid: str, invoice_id: str) -> dict | None:
         rows.append(("Folio fiscal (UUID)", cfdi.get("uuid") or ""))
         paragraphs = [f"Hola, {inv['customer']['legalName']}:",
                       f"Te enviamos la factura {name}. Puedes pagarla con CoDi desde la app de tu banco: abre el "
-                      "enlace, escanea el código y el pago se refleja al instante."]
+                      "enlace, escanea el código y el pago se refleja al instante.",
+                      "Usa siempre el enlace: el código caduca y se renueva solo cada vez que lo abres."]
         button = (f"Pagar {_money(remaining)} con CoDi", _pay_url(inv)) if remaining else None
         outcome = _deliver(to, f"Factura {name}", f"Factura {name} por {_money(inv['totalCents'])}",
                            rows, paragraphs, button, is_sandbox(bid), cfdi, f"invoice/{bid}/{invoice_id}/{attempt}")

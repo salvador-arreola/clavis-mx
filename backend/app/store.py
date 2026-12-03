@@ -10,7 +10,11 @@ from google.cloud import firestore
 
 from .access import is_sandbox
 
-QR_SECONDS = 7 * 24 * 3600
+# A QR cannot be revoked, so it lives at most a day (or until the due date, if sooner): a canceled invoice's
+# codes stop working soon. The payment page asks for a new one whenever the last one expired.
+QR_MAX_SECONDS = 24 * 3600
+QR_MIN_SECONDS = 360  # pey's minimum
+PUBLIC_DAILY_QRS = 20  # per invoice, created from the payment page
 LOCK = timedelta(seconds=45)
 DEMO_MAX_CENTS = 100
 DEMO_DAILY_CHARGES = 30  # QR codes and push requests together
@@ -104,6 +108,16 @@ def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, tota
     return ref.id
 
 
+def qr_seconds(invoice: dict) -> int:
+    """Lifetime of a new QR: 24 hours, or less if the invoice falls due sooner."""
+    seconds = QR_MAX_SECONDS
+    if due := invoice.get("dueAt"):
+        left = int((due - now()).total_seconds())
+        if left > 0:  # an overdue invoice can still be paid, for a full day
+            seconds = min(seconds, max(left, QR_MIN_SECONDS))
+    return seconds
+
+
 def _active(invoice: dict) -> dict | None:
     charge = invoice.get("activeCharge")
     remaining = invoice["totalCents"] - invoice["paidCents"]
@@ -134,8 +148,9 @@ def _spend_demo_quota(tx, bid: str, remaining: int) -> None:
     tx.set(quota, {"count": used + 1})
 
 
-def begin_charge(bid: str, invoice_id: str, *, demo: bool) -> tuple[dict, dict | None]:
-    """Return the invoice and its live QR, or take the lock so only one QR gets created."""
+def begin_charge(bid: str, invoice_id: str, *, demo: bool, public: bool = False) -> tuple[dict, dict | None]:
+    """Return the invoice and its live QR, or take the lock so only one QR gets created.
+    `public`: asked by the payment page, where anyone with the link can call it, so it is capped per day."""
     client = db()
     ref = _invoice(bid, invoice_id)
 
@@ -146,9 +161,17 @@ def begin_charge(bid: str, invoice_id: str, *, demo: bool) -> tuple[dict, dict |
             return invoice, charge
         if (lock := invoice.get("chargeLock")) and lock > now() - LOCK:
             raise Conflict("Ya se está generando el cobro")
+        update: dict = {"chargeLock": now()}
+        if public:
+            day = today().isoformat()
+            used = invoice.get("publicQrs") or {}
+            count = used.get("count", 0) if used.get("day") == day else 0
+            if count >= PUBLIC_DAILY_QRS:
+                raise QuotaExceeded
+            update["publicQrs"] = {"day": day, "count": count + 1}
         if demo:
             _spend_demo_quota(tx, bid, invoice["totalCents"] - invoice["paidCents"])
-        tx.update(ref, {"chargeLock": now()})
+        tx.update(ref, update)
         return invoice, None
 
     return run(client.transaction())
@@ -204,11 +227,11 @@ def release_charge(bid: str, invoice_id: str) -> None:
     _invoice(bid, invoice_id).update({"chargeLock": None})
 
 
-def finish_charge(bid: str, invoice_id: str, qr: dict, amount_cents: int) -> dict:
+def finish_charge(bid: str, invoice_id: str, qr: dict, amount_cents: int, seconds: int) -> dict:
     client = db()
     charge = {
         "id": qr["id"], "qrString": qr["qrString"], "amountCents": amount_cents,
-        "expiresAt": now() + timedelta(seconds=QR_SECONDS),
+        "expiresAt": now() + timedelta(seconds=seconds),
     }
     batch = client.batch()
     batch.create(_business(bid).collection("charges").document(qr["id"]), {
@@ -233,11 +256,16 @@ def invoice_charges(bid: str, invoice_id: str, kind: str | None = None) -> list[
     return [d.id for d in query.stream() if kind is None or d.to_dict().get("kind", "qr") == kind]
 
 
-def public_invoice(token: str) -> dict:
+def pay_link(token: str) -> dict:
+    """The invoice a payment-page token points to: {bid, invoiceId}."""
     link = db().collection("pay_links").document(token).get()
     if not link.exists:
         raise NotFound
-    target = link.to_dict()
+    return link.to_dict()
+
+
+def public_invoice(token: str) -> dict:
+    target = pay_link(token)
     invoice = get_invoice(target["bid"], target["invoiceId"])
     charge = _active(invoice) if invoice["status"] in ("pending", "partial") and not invoice.get("cancel") else None
     return {
@@ -246,6 +274,9 @@ def public_invoice(token: str) -> dict:
         "qrString": charge["qrString"] if charge else None,
         "simulated": is_sandbox(target["bid"]),
         "dueDate": invoice.get("dueDate"),
+        # The page may ask for a fresh QR when there is none.
+        "payable": charge is None and invoice["status"] in ("pending", "partial") and not invoice.get("cancel")
+        and (invoice.get("cfdi") or {}).get("status", "valid") == "valid",
     }
 
 

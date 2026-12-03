@@ -36,6 +36,10 @@ curl -X POST "http://localhost:9000/simulate/<QR id>?amount=0.5" # partial
 
 Add `&webhook=false` (or `?webhook=false`) to skip the webhook, then use "Revisar pago" in the dashboard.
 
+A QR code cannot be revoked, so it lasts a day at most, or until the due date if that comes first (pey's minimum is
+6 minutes). The payment page asks for a fresh one whenever the last expired, up to 20 per invoice a day, and never for
+a canceled or paid invoice. Customers should always use the link, not a saved image of the code.
+
 CoDi push requests ask the customer's bank app for the remaining balance (`POST /codi/pn`). pey returns the
 transaction id up front, so the `codi.pn.payment_received` webhook is matched by it; "Revisar pago" falls back to
 `GET /transaction/{id}`, counting the charge's base amount and not the fee the payer may pay. A request cannot be
