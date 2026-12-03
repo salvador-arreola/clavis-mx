@@ -35,7 +35,7 @@ const paid = ref(false)
           <div class="invoice" :class="{ paid }">
             <div class="head">
               <div><p class="muted">Factura de ejemplo</p><p class="folio num">Folio 0001042</p></div>
-              <span class="tag" :class="{ paid }">{{ paid ? 'Pagada' : 'Por cobrar' }}</span>
+              <span :key="String(paid)" class="tag" :class="{ paid, stamp: paid }">{{ paid ? 'Pagada' : 'Por cobrar' }}</span>
             </div>
             <dl>
               <div><dt>Cliente</dt><dd>Papelería El Trébol</dd></div>
@@ -45,14 +45,14 @@ const paid = ref(false)
             <div class="stub">
               <div class="qr"><QrCode value="https://clavis.mx" label="Código QR de ejemplo, no es un cobro" /></div>
               <div class="result">
-                <template v-if="paid">
+                <div v-if="paid" key="paid" class="rise">
                   <p class="ok">Pago conciliado</p>
                   <p class="num ref">SPEI $4,350.00<br>Ref. 1042<br>Factura 0001042</p>
-                </template>
-                <template v-else>
+                </div>
+                <div v-else key="wait">
                   <p class="wait">Esperando pago</p>
                   <p class="num ref">CoDi $4,350.00<br>Ref. 1042</p>
-                </template>
+                </div>
                 <button class="btn" :class="{ primary: !paid }" type="button" @click="paid = !paid">{{ paid ? 'Reiniciar' : 'Simular pago' }}</button>
               </div>
             </div>
@@ -112,7 +112,7 @@ const paid = ref(false)
         <div>
           <details><summary>¿Quién recibe el dinero?</summary><p>Tú. CoDi transfiere por SPEI de la cuenta de tu cliente a la tuya. Clavis no recibe ni guarda fondos.</p></details>
           <details><summary>¿Mi cliente necesita una cuenta en Clavis?</summary><p>No. Solo necesita la app de su banco con CoDi activo.</p></details>
-          <details><summary>¿Clavis ya timbra CFDI?</summary><p>Todavía no. La emisión de CFDI y del complemento de pago está en desarrollo.</p></details>
+          <details><summary>¿Clavis ya timbra CFDI?</summary><p>Sí, en el modo de pruebas del PAC: cada factura y cada complemento de pago tienen UUID, XML y PDF, pero todavía no tienen validez fiscal.</p></details>
           <details><summary>¿Puedo cobrar con mi negocio hoy?</summary><p v-if="appUrl">Clavis está en etapa de demostración. Al crear tu cuenta entras a un espacio de prueba y aún no puedes emitir cobros reales.</p><p v-else>Todavía no. Clavis está en desarrollo y pronto abrirá una demostración.</p></details>
         </div>
       </section>
@@ -139,7 +139,17 @@ const paid = ref(false)
 .hero { display: grid; gap: 3rem; padding-block: 2.5rem 4rem; }
 .hero > * { min-width: 0; }
 .pitch { display: grid; gap: 1.5rem; align-content: center; }
-h1 { font-size: clamp(2.6rem, 7vw, 4.6rem); letter-spacing: -.045em; line-height: 1; color: var(--navy); }
+/* Arrival, the page's one authored sequence: the pitch sets line by line while the sample invoice,
+   stub and QR included, rises in as one piece. */
+@keyframes issue { from { opacity: 0; transform: translateY(18px); box-shadow: 0 0 0 -24px rgb(20 41 74 / 0); } }
+.pitch > * { animation: rise .5s var(--ease-out) both; }
+.pitch > :nth-child(2) { animation-delay: 80ms; } .pitch > :nth-child(3) { animation-delay: 160ms; } .pitch > :nth-child(4) { animation-delay: 220ms; }
+.demo .invoice { animation: issue .5s var(--ease-out) .1s both; }
+.demo figcaption { animation: fade .3s ease-out .45s both; }
+@media (prefers-reduced-motion: reduce) {
+  .pitch > *, .demo .invoice { animation-name: fade; }
+}
+h1 { font-size: clamp(2.6rem, 7vw, 4.6rem); letter-spacing: -.04em; line-height: 1; color: var(--navy); }
 .lead { font-size: 1.2rem; max-width: 34em; }
 .cta { display: flex; flex-wrap: wrap; gap: .75rem; }
 .demo { display: grid; gap: .75rem; align-content: center; }
@@ -151,10 +161,10 @@ h1 { font-size: clamp(2.6rem, 7vw, 4.6rem); letter-spacing: -.045em; line-height
 dt { color: var(--muted); } dd { margin: 0; text-align: right; }
 .total { font-size: 1.35rem; font-weight: 600; }
 .stub { display: grid; grid-template-columns: minmax(0, 130px) minmax(0, 1fr); gap: 1rem; align-items: center; padding: 1.5rem; border-top: 2px dashed var(--field); background: var(--wash); transition: background-color .25s; }
-.paid .stub { background: var(--paid-bg); }
+.paid .stub { background: var(--paid-bg); transition-duration: .6s; }
 .qr { aspect-ratio: 1; background: #fff; transition: opacity .25s; } .paid .qr { opacity: .35; }
 .result .btn { padding-inline: .75rem; white-space: nowrap; }
-.result { display: grid; gap: .6rem; justify-items: start; }
+.result { display: grid; gap: .6rem; justify-items: start; } .result > div { display: grid; gap: .6rem; }
 .ok, .wait { font-weight: 700; } .ok { color: var(--paid); }
 .ref { font-size: .9rem; min-height: 4.5em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -174,7 +184,11 @@ h2 { font-size: clamp(1.75rem, 4vw, 2.5rem); margin-bottom: 2rem; }
 .cases dl { display: grid; gap: 1.75rem 3rem; margin: 0; }
 .cases dt { font-weight: 600; font-size: 1.15rem; color: var(--ink); } .cases dd { text-align: left; max-width: 40em; }
 details { border-top: 1px solid var(--line); } details:last-child { border-bottom: 1px solid var(--line); }
-summary { padding: 1rem 0; font-weight: 600; cursor: pointer; } details p { padding-bottom: 1rem; max-width: 60ch; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; padding: 1rem 0; font-weight: 600; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 4px; border-right: 2px solid var(--navy); border-bottom: 2px solid var(--navy); transform: translateY(-2px) rotate(45deg); transition: transform .18s; }
+details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+summary:hover { color: var(--navy); } details p { padding-bottom: 1rem; max-width: 60ch; }
 .final { background: var(--navy); color: #fff; padding-block: 3rem; }
 .final .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; } .final h2 { margin: 0; }
 .foot { display: grid; gap: 1rem; padding-block: 2.5rem; } .foot p { max-width: 65ch; font-size: .9rem; }

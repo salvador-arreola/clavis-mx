@@ -30,12 +30,15 @@ const props = defineProps<{
     customer?: { email?: string }; mail?: Mail | null; cancelMail?: Mail | null
   }
   ownEmail: string | null
+  // Which half to show: the invoice itself (CFDI, email, cancellation) or its payments and refunds
+  part: 'invoice' | 'payments'
 }>()
 
 const payments = ref<Payment[]>([])
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
+const pending = ref('') // the button waiting on the server
 const confirming = ref(false)
 const motive = ref<'02' | '03'>('03')
 const trackingKeys = ref<Record<string, string>>({})
@@ -74,19 +77,20 @@ watch(() => props.invoice.id, (id) => {
 }, { immediate: true })
 onUnmounted(() => stop?.())
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, key = '') {
   error.value = notice.value = ''
   busy.value = true
+  pending.value = key
   try { await action() } catch (e) {
     error.value = e instanceof Error ? e.message : 'No pudimos completar la operación.'
-  } finally { busy.value = false }
+  } finally { busy.value = false; pending.value = '' }
 }
 
-const save = (path: string) => run(() => download(path))
+const save = (path: string) => run(() => download(path), path)
 const refresh = () => run(async () => {
   await api(`/invoices/${props.invoice.id}/cfdi/refresh`, { method: 'POST' })
   notice.value = 'Estado fiscal actualizado.'
-})
+}, 'refresh')
 const confirmCancel = () => run(async () => {
   const { cancel: result } = await api<{ cancel: { status: string } | null }>(`/invoices/${props.invoice.id}/cancel`, {
     method: 'POST', body: JSON.stringify({ motive: motive.value }), headers: { 'Content-Type': 'application/json' },
@@ -94,7 +98,7 @@ const confirmCancel = () => run(async () => {
   confirming.value = false
   notice.value = result?.status === 'accepted' ? 'Factura cancelada ante el SAT.'
     : 'Cancelación enviada. El cliente debe aceptarla; revisa el estado más tarde.'
-})
+}, 'cancel')
 
 function repText(p: Payment) {
   if (p.refund?.reason === 'canceled') return 'Llegó después de cancelar: no se concilia ni lleva complemento'
@@ -125,7 +129,7 @@ const sendEmail = () => run(async () => {
     headers: { 'Content-Type': 'application/json' },
   })
   notice.value = `Factura enviada a ${email}.`
-})
+}, 'email')
 const mailText = (mail: Mail) => mail.status === 'sent'
   ? `Enviada a ${mail.to} · ${date.format(mail.at.toDate())}`
   : `No se pudo enviar a ${mail.to}: ${mail.error ?? 'sin detalle'}`
@@ -136,18 +140,19 @@ const registerRefund = (p: Payment) => run(async () => {
     headers: { 'Content-Type': 'application/json' },
   })
   notice.value = 'Devolución registrada.'
-})
+}, `refund-${p.id}`)
 </script>
 
 <template>
-  <section class="fiscal" aria-label="Datos fiscales">
+  <div class="fiscal">
+    <template v-if="part === 'invoice'">
     <h3>Factura electrónica</h3>
     <template v-if="cfdi">
       <p><strong class="num">{{ name(cfdi) || 'Sin folio aún' }}</strong> · {{ cfdiLabel }}</p>
       <p v-if="cfdi.uuid" class="uuid"><span class="muted">UUID</span> <code>{{ cfdi.uuid }}</code></p>
       <div v-if="downloadable(cfdi)" class="files">
-        <button class="btn" :disabled="busy" @click="save(`/invoices/${invoice.id}/cfdi.pdf`)">PDF</button>
-        <button class="btn" :disabled="busy" @click="save(`/invoices/${invoice.id}/cfdi.xml`)">XML</button>
+        <button class="btn" :disabled="busy" :aria-busy="pending === `/invoices/${invoice.id}/cfdi.pdf`" @click="save(`/invoices/${invoice.id}/cfdi.pdf`)">PDF</button>
+        <button class="btn" :disabled="busy" :aria-busy="pending === `/invoices/${invoice.id}/cfdi.xml`" @click="save(`/invoices/${invoice.id}/cfdi.xml`)">XML</button>
       </div>
     </template>
     <p v-else class="muted">Esta factura se creó antes de la facturación electrónica.</p>
@@ -159,10 +164,13 @@ const registerRefund = (p: Payment) => run(async () => {
       <p v-else class="muted">Sin enviar. El correo lleva la factura y el enlace para pagarla con CoDi.</p>
       <form v-if="canEmail" class="mail" @submit.prevent="sendEmail">
         <label>Correo <input v-model="mailTo" type="email" required maxlength="254" autocomplete="off" /></label>
-        <button class="btn" :disabled="busy">{{ invoice.mail ? 'Reenviar' : 'Enviar por correo' }}</button>
+        <button class="btn" :disabled="busy" :aria-busy="pending === 'email'">{{ pending === 'email' ? 'Enviando…' : invoice.mail ? 'Reenviar' : 'Enviar por correo' }}</button>
       </form>
     </template>
 
+    </template>
+
+    <template v-if="part === 'payments'">
     <h3>Pagos y complementos</h3>
     <p v-if="!payments.length" class="muted">Sin pagos todavía. Cada pago genera su complemento de pago (REP) al instante.</p>
     <ol v-else class="pays">
@@ -171,8 +179,8 @@ const registerRefund = (p: Payment) => run(async () => {
         <p :class="{ error: p.rep?.status === 'failed' || p.refund }">{{ repText(p) }}</p>
         <p v-if="p.mail" class="muted" :class="{ error: p.mail.status === 'failed' }">{{ p.mail.status === 'sent' ? `Recibo enviado a ${p.mail.to}` : `El recibo no se pudo enviar: ${p.mail.error}` }}</p>
         <div v-if="downloadable(p.rep)" class="files">
-          <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.pdf`)">PDF</button>
-          <button class="btn" :disabled="busy" @click="save(`/payments/${p.id}/rep.xml`)">XML</button>
+          <button class="btn" :disabled="busy" :aria-busy="pending === `/payments/${p.id}/rep.pdf`" @click="save(`/payments/${p.id}/rep.pdf`)">PDF</button>
+          <button class="btn" :disabled="busy" :aria-busy="pending === `/payments/${p.id}/rep.xml`" @click="save(`/payments/${p.id}/rep.xml`)">XML</button>
         </div>
         <div v-if="p.refund?.status === 'due'" class="refund">
           <p><strong>{{ refundReason(p) }}: devuelve {{ money(p.refund.amountCents) }}</strong></p>
@@ -192,7 +200,7 @@ const registerRefund = (p: Payment) => run(async () => {
             <label>Clave de rastreo de tu transferencia
               <input v-model="trackingKeys[p.id]" required maxlength="30" pattern="[A-Za-z0-9]{1,30}" title="Solo letras y números, hasta 30" autocomplete="off" class="num caps" />
             </label>
-            <button class="btn primary" :disabled="busy">Registrar devolución</button>
+            <button class="btn primary" :disabled="busy" :aria-busy="pending === `refund-${p.id}`">Registrar devolución</button>
           </form>
         </div>
         <div v-else-if="p.refund?.status === 'sent'" class="refund done">
@@ -202,10 +210,11 @@ const registerRefund = (p: Payment) => run(async () => {
         </div>
       </li>
     </ol>
+    </template>
 
-    <button v-if="needsRefresh" class="btn" :disabled="busy" @click="refresh">Actualizar estado fiscal</button>
+    <button v-if="needsRefresh" class="btn" :disabled="busy" :aria-busy="pending === 'refresh'" @click="refresh">Actualizar estado fiscal</button>
 
-    <template v-if="canCancel">
+    <template v-if="part === 'invoice' && canCancel">
       <button v-if="!confirming" class="link" type="button" @click="confirming = true">Cancelar factura</button>
       <form v-else class="cancel" @submit.prevent="confirmCancel">
         <label>Motivo
@@ -216,24 +225,25 @@ const registerRefund = (p: Payment) => run(async () => {
         </label>
         <p class="muted">Se cancela ante el SAT y ya no se podrá cobrar. Si alguien paga un QR que ya tenía, el pago quedará marcado para devolución.</p>
         <div class="files">
-          <button class="btn primary" :disabled="busy">Confirmar cancelación</button>
+          <button class="btn primary" :disabled="busy" :aria-busy="pending === 'cancel'">{{ pending === 'cancel' ? 'Cancelando ante el SAT…' : 'Confirmar cancelación' }}</button>
           <button class="btn" type="button" :disabled="busy" @click="confirming = false">No cancelar</button>
         </div>
       </form>
     </template>
-    <p v-else-if="cfdi?.status === 'valid' && !cancel && invoice.paidCents > 0" class="muted">
+    <p v-else-if="part === 'invoice' && cfdi?.status === 'valid' && !cancel && invoice.paidCents > 0" class="muted">
       Con pagos registrados no se puede cancelar desde aquí: primero se devuelve el dinero y se cancelan sus complementos.
     </p>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.fiscal { display: grid; gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.fiscal { display: grid; gap: .75rem; }
 .fiscal > * { min-width: 0; }
 h3 { font-size: 1rem; }
+h3:not(:first-child) { margin-top: .5rem; }
 .uuid code { font-family: var(--mono); font-size: .85rem; overflow-wrap: anywhere; }
 .files { display: flex; flex-wrap: wrap; gap: .5rem; }
 .files .btn { flex: 1 1 6rem; }

@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T04:50:45+00:00",
+  "title": "Design System: Clavis",
+  "extensions": {
+    "colorMeta": {
+      "ledger-ink-navy": {
+        "role": "primary",
+        "displayName": "Ledger Ink Navy",
+        "tonalRamp": [
+          "#0e1a2b",
+          "#152942",
+          "#1e3a5f",
+          "#566b87",
+          "#8393a7",
+          "#b0bac7",
+          "#d6dce2",
+          "#eff1f4"
+        ]
+      },
+      "vault-night-navy": {
+        "role": "primary",
+        "displayName": "Vault Night Navy"
+      },
+      "settled-green": {
+        "role": "tertiary",
+        "displayName": "Settled Green",
+        "tonalRamp": [
+          "#023627",
+          "#03543d",
+          "#047857",
+          "#439a81",
+          "#75b5a3",
+          "#a7d0c4",
+          "#d2e7e1",
+          "#edf6f3"
+        ]
+      },
+      "settled-green-bg": {
+        "role": "tertiary",
+        "displayName": "Settled Green Wash"
+      },
+      "amber-pending": {
+        "role": "tertiary",
+        "displayName": "Amber Pending",
+        "tonalRamp": [
+          "#3c2306",
+          "#5d360a",
+          "#854d0e",
+          "#a47a4a",
+          "#bc9d7a",
+          "#d4c1ab",
+          "#e9dfd4",
+          "#f6f3ee"
+        ]
+      },
+      "amber-pending-bg": {
+        "role": "tertiary",
+        "displayName": "Amber Pending Wash"
+      },
+      "alarm-red": {
+        "role": "tertiary",
+        "displayName": "Alarm Red",
+        "tonalRamp": [
+          "#530d0d",
+          "#821414",
+          "#b91c1c",
+          "#ca5555",
+          "#d88282",
+          "#e6b0b0",
+          "#f2d6d6",
+          "#faefef"
+        ]
+      },
+      "alarm-red-bg": {
+        "role": "tertiary",
+        "displayName": "Alarm Red Wash"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink"
+      },
+      "slate-muted": {
+        "role": "neutral",
+        "displayName": "Slate Muted"
+      },
+      "cool-paper": {
+        "role": "neutral",
+        "displayName": "Cool Paper"
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline"
+      },
+      "field-stroke": {
+        "role": "neutral",
+        "displayName": "Field Stroke"
+      },
+      "navy-wash": {
+        "role": "neutral",
+        "displayName": "Navy Wash"
+      },
+      "focus-blue": {
+        "role": "neutral",
+        "displayName": "Focus Blue"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero headline only, in navy."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "App page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text; 60–65ch max."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Status tags, small print, table headers."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Amounts, folios and codes: Plex Mono with tabular figures."
+      }
+    },
+    "shadows": [
+      {
+        "name": "document-lift",
+        "value": "0 18px 40px -24px rgb(20 41 74 / .45)",
+        "purpose": "Invoice shown as an object on the landing; base for any floating layer."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-color",
+        "value": "background-color .18s, border-color .18s",
+        "purpose": "Button hover/press; disabled under prefers-reduced-motion."
+      },
+      {
+        "name": "settle",
+        "value": "background-color .25s, opacity .25s",
+        "purpose": "Invoice stub turning paid on the landing demo."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "table",
+        "value": "760px"
+      },
+      {
+        "name": "login-aside",
+        "value": "900px"
+      },
+      {
+        "name": "detail-panel",
+        "value": "1000px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action per area, e.g. \"Facturar y cobrar\".",
+      "html": "<button class=\"ds-btn-primary\">Facturar y cobrar</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-weight: 600; font-size: 1rem; line-height: 1.2; color: #fff; background: #1e3a5f; border: 1px solid #1e3a5f; border-radius: 4px; cursor: pointer; transition: background-color .18s, border-color .18s; } .ds-btn-primary:hover { background: #14294a; } .ds-btn-primary:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Every other action.",
+      "html": "<button class=\"ds-btn\">Generar QR</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 16px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-weight: 600; font-size: 1rem; line-height: 1.2; color: #1e3a5f; background: #fff; border: 1px solid #7f8ea1; border-radius: 4px; cursor: pointer; transition: background-color .18s, border-color .18s; } .ds-btn:hover { background: #e6edf5; border-color: #1e3a5f; } .ds-btn:active { background: #d5dde6; } .ds-btn:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled field; amounts in mono.",
+      "html": "<label class=\"ds-field\">Monto con IVA (MXN)<input class=\"ds-input\" placeholder=\"0.00\" inputmode=\"decimal\"></label>",
+      "css": ".ds-field { display: grid; gap: .35rem; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-weight: 500; color: #0f172a; } .ds-input { min-height: 44px; padding: 8px 12px; font: 400 1rem 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; color: #0f172a; background: #fff; border: 1px solid #7f8ea1; border-radius: 4px; } .ds-input:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Tags",
+      "kind": "chip",
+      "refersTo": "tag-paid",
+      "description": "Money states: word plus a glyph whose shape encodes the state.",
+      "html": "<span class=\"ds-tag\">Por cobrar</span> <span class=\"ds-tag ds-paid\">Pagada</span> <span class=\"ds-tag ds-partial\">Parcial</span> <span class=\"ds-tag ds-overdue\">Vencida</span> <span class=\"ds-tag ds-canceled\">Cancelada</span>",
+      "css": ".ds-tag { display: inline-flex; align-items: center; gap: .4rem; padding: 2px 9px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: .875rem; font-weight: 600; color: #1e3a5f; background: #e6edf5; border-radius: 2px; white-space: nowrap; } .ds-tag::before { content: ''; width: 8px; height: 8px; border: 2px solid currentColor; border-radius: 50%; } .ds-paid { color: #047857; background: #d9f2e6; } .ds-paid::before { background: currentColor; } .ds-partial { color: #854d0e; background: #fdf0cc; } .ds-partial::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); } .ds-overdue { color: #b91c1c; background: #fde4e4; } .ds-overdue::before { border-style: dotted; } .ds-canceled { color: #475569; background: #f4f7fa; text-decoration: line-through; } .ds-canceled::before { border-style: dashed; }"
+    },
+    {
+      "name": "Invoice Filters",
+      "kind": "nav",
+      "refersTo": null,
+      "description": "Pill filters with counts above the invoice list.",
+      "html": "<div class=\"ds-filters\"><button aria-pressed=\"true\">Todas 6</button><button aria-pressed=\"false\">Vencidas 2</button><button aria-pressed=\"false\">Pagadas 0</button></div>",
+      "css": ".ds-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; background: #fff; border: 1px solid #d5dde6; } .ds-filters button { min-height: 44px; padding: 0 .75rem; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-weight: 500; font-size: .95rem; color: #475569; background: none; border: 0; border-radius: 4px; cursor: pointer; } .ds-filters button:hover { background: #f4f7fa; } .ds-filters button[aria-pressed='true'] { color: #1e3a5f; background: #e6edf5; font-weight: 600; } .ds-filters button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat white container with a hairline; invoice detail.",
+      "html": "<section class=\"ds-panel\"><h2>Folio 4</h2><p><strong class=\"ds-num\">$0.00</strong> de <span class=\"ds-num\">$1.00</span></p></section>",
+      "css": ".ds-panel { display: grid; gap: 1rem; padding: 20px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #0f172a; background: #fff; border: 1px solid #d5dde6; } .ds-panel h2 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -.02em; } .ds-panel p { margin: 0; } .ds-num { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Invoice Document",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Signature: invoice sheet with document lift and dashed payment stub.",
+      "html": "<article class=\"ds-invoice\"><div class=\"ds-inv-head\"><span>Factura de ejemplo</span><strong class=\"ds-num\">Folio 0001042</strong></div><div class=\"ds-inv-row\"><span>Total</span><strong class=\"ds-num\">$4,640.00</strong></div><div class=\"ds-stub\">Paga con CoDi</div></article>",
+      "css": ".ds-invoice { max-width: 360px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #0f172a; background: #fff; border: 1px solid #d5dde6; box-shadow: 0 18px 40px -24px rgb(20 41 74 / .45); } .ds-inv-head { display: grid; gap: .25rem; padding: 1.5rem; } .ds-inv-head span { color: #475569; } .ds-inv-row { display: flex; justify-content: space-between; margin: 0 1.5rem; padding: .5rem 0 1.5rem; border-top: 1px solid #d5dde6; } .ds-stub { padding: 1.5rem; border-top: 2px dashed #7f8ea1; background: #e6edf5; font-weight: 600; color: #1e3a5f; } .ds-num { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Swiss Ledger",
+    "overview": "Clavis looks like a well-kept accounting ledger set with Swiss typographic discipline. Ink-navy carries all structure\nand every action. Figures sit in tabular monospace so columns of money line up. Every money state carries its own mark.\nMost of the surface is cool paper and white cards separated by hairlines, so the eye goes straight to amounts, folios\nand states.\n\nDensity is moderate and calm: one clear task per area, 44 px targets, and generous gaps between groups rather than\nboxes inside boxes. Brand shows in the details: tabular figures, the status glyphs, a dashed stub on the invoice and\nthe Cerradura C mark (`brand/`). It does not come from decoration. The landing gets more scale and contrast, but in\nthe same language.",
+    "keyCharacteristics": [
+      "One brand hue (navy) for structure and actions. Green, amber and red are reserved for money states.",
+      "IBM Plex Sans for words, IBM Plex Mono with tabular figures for money, folios and codes.",
+      "Near-square corners (4 px controls, 2 px tags), 1 px hairlines and tonal backgrounds.",
+      "Subtle layering: surfaces are mostly flat, and soft shadows lift only objects that float above the page.",
+      "Every status is readable without color: a glyph and a word come with it."
+    ],
+    "rules": [
+      {
+        "name": "The Green Means Paid Rule",
+        "body": "Settled Green appears only where money is settled. It is never used for a button,",
+        "section": "colors"
+      },
+      {
+        "name": "The One Hue Rule",
+        "body": "Navy is the only brand hue. New UI takes structure and emphasis from navy and the neutrals,",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Money Rule",
+        "body": "Every amount, folio, UUID, CLABE and tracking key is set in Plex Mono with tabular",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Families Rule",
+        "body": "Only IBM Plex Sans and IBM Plex Mono. No third family, including on the landing.",
+        "section": "typography"
+      },
+      {
+        "name": "The Float-Only Shadow Rule",
+        "body": "A shadow means \"this sits above the page\". Cards, panels, tables and forms in the",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take structure and actions from Ledger Ink Navy (#1e3a5f), with hover on Vault Night Navy (#14294a).",
+      "**Do** set every amount, folio, UUID, CLABE and tracking key in IBM Plex Mono with tabular figures.",
+      "**Do** give every money state a glyph and a word, as in the status tags, in addition to its color.",
+      "**Do** keep controls at least 44px tall with 4px corners, and separate areas with 1px hairlines (#d5dde6).",
+      "**Do** reserve shadows for layers that float above the page, tinted with Vault Night Navy, as in the document lift.",
+      "**Do** keep motion short and explanatory: arrivals rise 6px over 0.28s on `cubic-bezier(0.16, 1, 0.3, 1)`, state changes fade, and the one authored moment is the settle (a paid row flashes Settled Green and its tag stamps in).",
+      "**Do** show a spinner and a present-tense label (\"Timbrando factura…\") on the button that waits on the server; never just grey it out.",
+      "**Do** honor `prefers-reduced-motion`: movement becomes a fade, while color changes and spinners (slower) remain, because they carry state."
+    ],
+    "donts": [
+      "**Don't** use green outside paid or settled money. No green buttons, links or generic success states.",
+      "**Don't** communicate a state by color alone.",
+      "**Don't** add decorative gradients, glows, glassmorphism, frosted blur or decorative illustration. The half-dot of",
+      "**Don't** introduce a typeface other than IBM Plex Sans and IBM Plex Mono.",
+      "**Don't** introduce a second brand hue or recolor the Cerradura C outside the palette in `brand/README.md`."
+    ]
+  }
+}

@@ -47,12 +47,12 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
   <main class="pay" :class="{ done: charge?.remainingCents === 0 }">
     <BrandMark />
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-else-if="!charge">Cargando…</p>
+    <p v-else-if="!charge" class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Cargando el cobro…</p>
     <h1 v-if="error && !charge" class="sr">Cobro</h1>
     <template v-if="charge">
       <p v-if="charge.simulated" class="sim"><strong>Simulación.</strong> No es un cobro real: no pagues ni compartas datos.</p>
       <template v-if="charge.remainingCents === 0">
-        <svg class="check" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="currentColor" /><path d="M19 33l9 9 18-19" fill="none" stroke="#fff" stroke-width="5" /></svg>
+        <svg class="check stamp" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="currentColor" /><path class="tick" d="M19 33l9 9 18-19" fill="none" stroke="#fff" stroke-width="5" pathLength="1" /></svg>
         <h1><span role="status">Pago recibido</span></h1>
         <p>{{ charge.concept }}</p>
         <p class="muted">Ya puedes cerrar esta página.</p>
@@ -61,7 +61,7 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
         <div><p class="muted">{{ charge.concept }}</p><h1 class="num">{{ money(charge.remainingCents) }}</h1>
           <p v-if="charge.dueDate && charge.status !== 'canceled'" :class="{ error: charge.dueDate < today }">{{ dueText(charge.dueDate) }}</p></div>
         <template v-if="charge.qrString">
-          <QrCode class="qr" :value="charge.qrString" :label="charge.simulated ? 'QR de simulación, no es un cobro' : undefined" />
+          <QrCode class="qr rise" :value="charge.qrString" :label="charge.simulated ? 'QR de simulación, no es un cobro' : undefined" />
           <ol v-if="!charge.simulated">
             <li>Abre la app de tu banco y entra a CoDi.</li>
             <li>Escanea este código.</li>
@@ -82,5 +82,11 @@ h1 { font-size: 2.6rem; } .qr { border: 1px solid var(--line); background: #fff;
 ol { margin: 0; padding-left: 1.5rem; text-align: left; } .sim { padding: .75rem 1rem; color: var(--warn); background: var(--warn-bg); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .check { color: var(--paid); }
+/* Payment received: the badge stamps in and its tick draws itself */
+.tick { stroke-dasharray: 1; animation: draw .4s var(--ease-out) .25s both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.loading { display: inline-flex; align-items: center; gap: .6rem; color: var(--muted); }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--navy); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .tick { animation: none; } .spinner { animation-duration: 1.6s; } }
 .foot { font-size: .875rem; }
 </style>
