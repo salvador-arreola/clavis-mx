@@ -86,7 +86,7 @@ def test_failed_email_does_not_block_the_invoice_and_can_be_resent(api, outbox):
 def test_unconfigured_mail_is_reported(api, outbox):
     iid = create(api, customer=CUSTOMER)
     outbox.fail = MailError(401, "not_configured")
-    res = api.post(f"/api/invoices/{iid}/email", json={"email": "nuevo@example.com"})
+    res = api.post(f"/api/invoices/{iid}/email", json={"email": "nuevo@example.com", "consent": True})
     assert res.status_code == 503 and "no está configurado" in res.json()["detail"]
 
 
@@ -94,7 +94,7 @@ def test_resend_to_a_new_address(api, outbox):
     iid = create(api, customer=CUSTOMER)
     assert api.post(f"/api/invoices/{iid}/email", json={}).status_code == 422
     assert api.post(f"/api/invoices/{iid}/email", json={"email": "no-at"}).status_code == 422
-    assert api.post(f"/api/invoices/{iid}/email", json={"email": "nuevo@example.com"}).status_code == 200
+    assert api.post(f"/api/invoices/{iid}/email", json={"email": "nuevo@example.com", "consent": True}).status_code == 200
     assert outbox.sent[0].to == "nuevo@example.com" and inv(api, iid)["customer"]["email"] == "nuevo@example.com"
 
 
@@ -119,7 +119,7 @@ def test_resend_rules(api, outbox):
 def test_paid_invoice_email_has_no_pay_button(api, outbox):
     iid = create(api, customer=CUSTOMER)
     send(api, event(qr(api, iid), 116))
-    api.post(f"/api/invoices/{iid}/email", json={"email": "cliente@example.com"})
+    api.post(f"/api/invoices/{iid}/email", json={"email": "cliente@example.com", "consent": True})
     assert "Pagar" not in outbox.sent[0].html and "Saldo pendiente" in outbox.sent[0].html
     assert store.get_invoice(api.bid, iid)["mailCount"] == 1
 

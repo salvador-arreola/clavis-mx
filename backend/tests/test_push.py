@@ -29,7 +29,7 @@ def phone(api, monkeypatch):
 
 
 def push(api, iid, number=PHONE):
-    return api.post(f"/api/invoices/{iid}/push", json={"phone": number} if number else {})
+    return api.post(f"/api/invoices/{iid}/push", json={"phone": number, "consent": True} if number else {})
 
 
 def pn_event(tx, amount, **extra):

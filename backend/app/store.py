@@ -80,8 +80,17 @@ def today() -> date:
     return now().astimezone(MEXICO).date()
 
 
+def consent_record(access, contacts: dict) -> dict:
+    """Who confirmed that the customer agreed to be reached at these contacts, and when."""
+    return {"at": now(), "by": access.email, "role": access.role, **contacts}
+
+
+def add_consent(bid: str, invoice_id: str, record: dict) -> None:
+    _invoice(bid, invoice_id).update({"contactConsents": firestore.ArrayUnion([record])})
+
+
 def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total_cents: int,
-                   cfdi: dict | None, due_date: date | None = None) -> str:
+                   cfdi: dict | None, due_date: date | None = None, consent: dict | None = None) -> str:
     client = db()
     counter = _business(bid).collection("meta").document("counters")
     ref = _invoice(bid, invoice_id)
@@ -100,6 +109,7 @@ def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, tota
             "totalCents": total_cents, "paidCents": 0, "status": "pending", "cfdi": cfdi,
             **({"dueDate": due_date.isoformat(), "dueAt": due_at(due_date)} if due_date else {}),
             "payToken": pay_token, "activeCharge": None, "createdAt": now(),
+            **({"contactConsents": [consent]} if consent else {}),
         })
         # Top level, so the browser can never read it.
         tx.create(client.collection("pay_links").document(pay_token), {"bid": bid, "invoiceId": ref.id})

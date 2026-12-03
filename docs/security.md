@@ -56,6 +56,10 @@ también pasan por ahí, sin retos de bots que los bloqueen.
 - **Aviso de privacidad** publicado en [clavis.mx/privacidad](https://clavis.mx/privacidad), conforme a la Ley Federal de
   Protección de Datos Personales en Posesión de los Particulares (2025). El formulario de facturas y el login enlazan a
   él, y cada correo lo incluye al pie.
+- **Consentimiento de quien paga.** Los términos de pey (cláusula 9.2) hacen responsable a Clavis de tener el
+  consentimiento del cliente antes de usar su celular o su correo. El negocio lo confirma con una casilla al capturarlos
+  (en la factura, en una solicitud a un celular nuevo o al enviar a un correo nuevo). El servidor rechaza el dato sin esa
+  confirmación y guarda quién la dio y cuándo (`contactConsents` en la factura).
 - **Solo lo necesario.** Datos fiscales del cliente, su correo y celular si el negocio los captura, y los datos del pago
   que envía el banco (CLABE y clave de rastreo), que hacen falta para una devolución.
 - **Reporte de errores sin datos de clientes.** Sentry recibe errores del API sin cuerpos de peticiones, sin llamadas a

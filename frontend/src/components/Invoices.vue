@@ -45,7 +45,7 @@ const uses = [
   ['G03', 'Gastos en general'], ['G01', 'Adquisición de mercancías'], ['I04', 'Equipo de cómputo y accesorios'],
   ['I08', 'Otra maquinaria y equipo'], ['S01', 'Sin efectos fiscales'],
 ] as const
-const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', phone: '', concept: '', total: '', dueDate: weekFromToday() })
+const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', phone: '', consent: false, concept: '', total: '', dueDate: weekFromToday() })
 // SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
 const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
@@ -58,6 +58,10 @@ const error = ref('')
 const notice = ref('')
 const busy = ref(false)
 const form = ref(emptyForm())
+// pey's terms require the customer's consent before their phone or email is used (the server checks it too).
+const hasContact = computed(() => !!(form.value.email.trim() || form.value.phone.trim()))
+const pushConsent = ref(false)
+const newPushPhone = computed(() => !!selected.value && pushPhone.value.replace(/\D/g, '') !== (selected.value.customer?.phone ?? ''))
 // The new-invoice form folds away once there are invoices, so the list comes first.
 const formOpen = ref(false)
 const showForm = computed(() => formOpen.value || (loaded.value && !invoices.value.length))
@@ -206,14 +210,14 @@ const charge = (id: string) => run(async () => {
 const create = () => run(async () => {
   const totalCents = parseCents(form.value.total)
   if (totalCents === null) throw new Error('Escribe un monto válido, por ejemplo 150.00')
-  const { legalName, taxId, taxSystem, zip, use, email, phone, concept, dueDate } = form.value
+  const { legalName, taxId, taxSystem, zip, use, email, phone, concept, dueDate, consent } = form.value
   creating.value = 'stamp'
   const { id, mail } = await post<{ id: string; mail: string | null }>('/invoices', {
     customer: {
       legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use,
       ...(email.trim() ? { email } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}),
     },
-    concept, totalCents, dueDate,
+    concept, totalCents, dueDate, contactConsent: consent,
   })
   form.value = emptyForm()
   formOpen.value = false
@@ -228,7 +232,8 @@ const create = () => run(async () => {
 const sendPush = (id: string) => run(async () => {
   const number = pushPhone.value.replace(/\D/g, '')
   if (!/^\d{10}$/.test(number)) throw new Error('Escribe un celular de 10 dígitos')
-  await post(`/invoices/${id}/push`, { phone: number })
+  await post(`/invoices/${id}/push`, { phone: number, consent: pushConsent.value })
+  pushConsent.value = false
   notice.value = props.simulated ? 'Solicitud simulada: ningún celular la recibe.' : 'Solicitud enviada. Tu cliente la verá en la app de su banco.'
 }, 'push')
 const openPanel = (id: string) => {
@@ -292,6 +297,11 @@ const copy = () => run(async () => {
       <label>Celular (opcional) <input v-model="form.phone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" autocomplete="off" class="num" title="10 dígitos, sin lada internacional" /></label>
       <label class="wide">Correo (opcional) <input v-model="form.email" type="email" maxlength="254" autocomplete="off" :aria-describedby="ownEmail !== null ? 'mail-rule' : undefined" />
         <small v-if="ownEmail !== null" id="mail-rule" class="muted">En esta cuenta solo puede ser tu propio correo{{ ownEmail ? ` (${ownEmail})` : '' }}.</small>
+      </label>
+      <label v-if="hasContact" class="consent wide">
+        <input v-model="form.consent" type="checkbox" required />
+        <span>Mi cliente aceptó recibir su factura, cobros y recordatorios en este correo o celular, y puede consultar el
+          <a :href="privacyUrl" target="_blank" rel="noopener">aviso de privacidad</a>.</span>
       </label>
     </fieldset>
     <fieldset>
@@ -369,6 +379,10 @@ const copy = () => run(async () => {
           <p v-else-if="push" class="muted">La solicitud a {{ masked(push.phone) }} venció sin respuesta.</p>
           <form v-if="chargeable && !pushLive" class="pushform" @submit.prevent="sendPush(selected.id)">
             <label>Celular del cliente <input v-model="pushPhone" type="tel" inputmode="numeric" maxlength="10" required pattern="[0-9]{10}" autocomplete="off" class="num" /></label>
+          <label v-if="newPushPhone && pushPhone" class="consent">
+            <input v-model="pushConsent" type="checkbox" required />
+            <span>Mi cliente aceptó recibir solicitudes de pago en este celular.</span>
+          </label>
             <button class="btn" :disabled="busy" :aria-busy="pending === 'push'">{{ pending === 'push' ? 'Enviando…' : push ? 'Enviar otra solicitud' : 'Enviar solicitud de pago' }}</button>
           </form>
         </section>
@@ -451,6 +465,8 @@ legend .link { font-weight: 500; }
 .push { display: grid; gap: .6rem; padding: .75rem; background: var(--bg); }
 .push h3 { font-size: 1rem; }
 .pushform { display: grid; gap: .5rem; }
+.consent { display: flex; align-items: flex-start; gap: .6rem; font-weight: 400; line-height: 1.45; }
+.consent input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin-top: .1rem; }
 .list { background: var(--card); border: 1px solid var(--line); }
 .empty { padding: 2.5rem 1.25rem; display: grid; gap: .5rem; }
 /* One scrollable row instead of wrapping onto several lines on narrow screens */

@@ -136,6 +136,8 @@ El recorrido paso a paso está en [docs/testing.md](docs/testing.md).
   cada 10 segundos.
 - **Topes.** La cuenta de demostración cobra hasta $1.00 por factura y 30 cobros al día. La pantalla de pago pública
   genera hasta 20 QR por factura al día. Hay un máximo de 10 solicitudes al celular por factura.
+- **Consentimiento de quien paga.** Para usar el celular o el correo del cliente, el negocio confirma que lo aceptó, y el
+  servidor guarda quién y cuándo (términos de pey, cláusula 9.2).
 - **Correos solo a quien corresponde.** El sandbox y la cuenta de demostración solo pueden escribir a su propio correo
   verificado.
 - **Secretos fuera del código.** Las llaves viven en Secret Manager. El API rechaza llaves de producción de Facturapi y
@@ -196,7 +198,7 @@ cuenta:
 
 | Qué | Resultado |
 | --- | --- |
-| Pruebas del API | 188 pruebas con el emulador de Firestore, con fakes de pey, Facturapi y Resend |
+| Pruebas del API | 194 pruebas con el emulador de Firestore, con fakes de pey, Facturapi y Resend |
 | Cobros reales | 3 pagos de $0.01 por QR, con webhook, complemento de pago y recibo por correo |
 | Producción | API en Cloud Run, app y landing en Firebase Hosting, recordatorios con Cloud Scheduler |
 | Correos | Factura, recibo de pago y aviso de cancelación recibidos desde facturas@clavis.mx |
