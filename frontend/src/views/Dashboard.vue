@@ -34,6 +34,7 @@ async function act(action: () => unknown, done = '') {
       <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'"
         :own-email="access.role === 'owner' ? null : (user?.emailVerified ? user.email : '')" />
     </template>
+    <p class="muted"><RouterLink to="/privacidad">Aviso de privacidad</RouterLink></p>
   </main>
 </template>
 

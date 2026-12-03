@@ -156,3 +156,8 @@ def test_cancellation_without_email_or_with_a_failure(api, outbox):
     assert inv(api, iid)["status"] == "canceled" and inv(api, iid)["cancelMail"]["status"] == "failed"
     api.post(f"/api/invoices/{iid}/cfdi/refresh")
     assert inv(api, iid)["cancelMail"]["status"] == "sent" and outbox.sent[-1].subject.endswith("cancelada")
+
+
+def test_emails_link_the_privacy_notice(api, outbox):
+    create(api)
+    assert "/privacidad" in outbox.sent[0].html and "Aviso de privacidad:" in outbox.sent[0].text
