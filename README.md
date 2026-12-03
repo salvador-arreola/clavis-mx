@@ -7,8 +7,8 @@
 <p align="center">
   <a href="https://clavis.mx">Sitio</a> ·
   <a href="https://app.clavis.mx">Aplicación</a> ·
-  <a href="docs/pruebas.md">Cómo probarlo</a> ·
-  <a href="docs/arquitectura.md">Arquitectura</a>
+  <a href="docs/testing.md">Cómo probarlo</a> ·
+  <a href="docs/architecture.md">Arquitectura</a>
 </p>
 
 Las pymes en México esperan en promedio **66 días** para cobrar sus facturas ([IDC con datos de Xepelin, julio de
@@ -64,13 +64,13 @@ fiscal.
   devolver, con filtros por estado y cambios en vivo.
 - **Sandbox abierto.** Cualquiera crea una cuenta y prueba todo con pagos simulados, sin mover dinero.
 
-![Tablero de cobranza con la cuenta de demostración](docs/img/tablero.png)
+![Tablero de cobranza con la cuenta de demostración](docs/img/dashboard.png)
 
 <table>
 <tr>
-<td width="34%"><img src="docs/img/detalle-cobro.png" alt="Detalle de una factura: QR de cobro y acciones"></td>
-<td width="34%"><img src="docs/img/detalle-pagos.png" alt="Detalle de una factura pagada de más: pagos, complementos y devolución"></td>
-<td width="32%"><img src="docs/img/pago.png" alt="Pantalla de pago que ve el cliente"><br><img src="docs/img/pago-recibido.png" alt="Pago recibido"></td>
+<td width="34%"><img src="docs/img/invoice-charge.png" alt="Detalle de una factura: QR de cobro y acciones"></td>
+<td width="34%"><img src="docs/img/invoice-payments.png" alt="Detalle de una factura pagada de más: pagos, complementos y devolución"></td>
+<td width="32%"><img src="docs/img/payment-page.png" alt="Pantalla de pago que ve el cliente"><br><img src="docs/img/payment-received.png" alt="Pago recibido"></td>
 </tr>
 <tr>
 <td>El cobro de una factura</td>
@@ -120,7 +120,7 @@ Los detalles (vigencias, montos con comisión del pagador, idempotencia y lo que
   prueba propio, donde las facturas se timbran en modo de pruebas y los pagos se simulan con un botón.
 - **Cuenta de demostración:** el jurado recibe en la entrega una cuenta con cobros reales de hasta $1.00.
 
-El recorrido paso a paso está en [docs/pruebas.md](docs/pruebas.md).
+El recorrido paso a paso está en [docs/testing.md](docs/testing.md).
 
 ## Seguridad y reglas del dinero
 
@@ -141,7 +141,7 @@ El recorrido paso a paso está en [docs/pruebas.md](docs/pruebas.md).
 - **Secretos fuera del código.** Las llaves viven en Secret Manager. El API rechaza llaves de producción de Facturapi y
   el reporte de errores (Sentry) excluye datos de clientes.
 
-Más detalle en [docs/seguridad.md](docs/seguridad.md).
+Más detalle en [docs/security.md](docs/security.md).
 
 ## Arquitectura
 
@@ -166,7 +166,7 @@ flowchart LR
 
 Cloudflare recibe todo el tráfico de clavis.mx y app.clavis.mx, incluido el API, y limita a 100 peticiones cada 10
 segundos (después responde 429) para frenar ataques de denegación de servicio. Detrás están FastAPI en Cloud Run, Vue 3 con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una
-factura, el modelo de datos y las decisiones de diseño están en [docs/arquitectura.md](docs/arquitectura.md).
+factura, el modelo de datos y las decisiones de diseño están en [docs/architecture.md](docs/architecture.md).
 
 ## Limitaciones conocidas
 
@@ -205,13 +205,13 @@ cuenta:
 
 | Documento | Contenido |
 | --- | --- |
-| [docs/pruebas.md](docs/pruebas.md) | Cómo probar Clavis, en línea y en tu computadora |
-| [docs/arquitectura.md](docs/arquitectura.md) | Componentes, estados de una factura, modelo de datos y decisiones |
+| [docs/testing.md](docs/testing.md) | Cómo probar Clavis, en línea y en tu computadora |
+| [docs/architecture.md](docs/architecture.md) | Componentes, estados de una factura, modelo de datos y decisiones |
 | [docs/pey.md](docs/pey.md) | Cobros CoDi con pey: QR, solicitudes al celular, webhooks y respaldo |
 | [docs/cfdi.md](docs/cfdi.md) | Facturas, complementos de pago, cancelación, correos y recordatorios |
-| [docs/seguridad.md](docs/seguridad.md) | Acceso, reglas del dinero, secretos y datos personales |
+| [docs/security.md](docs/security.md) | Acceso, reglas del dinero, secretos y datos personales |
 | [docs/deploy.md](docs/deploy.md) | Cómo se despliega en Google Cloud y Firebase |
-| [docs/componentes.md](docs/componentes.md) | Servicios, librerías y recursos de terceros |
+| [docs/third-party.md](docs/third-party.md) | Servicios, librerías y recursos de terceros |
 | [brand/](brand/README.md) | Logotipo y guía de uso |
 
 ## Correr en local
@@ -224,7 +224,7 @@ cd frontend && npm install && npm run dev
 ```
 
 Abre http://localhost:5173. La contraseña de todas las cuentas es `clavis1234`; los detalles están en
-[docs/pruebas.md](docs/pruebas.md#en-tu-computadora).
+[docs/testing.md](docs/testing.md#en-tu-computadora).
 
 ## Equipo
 
