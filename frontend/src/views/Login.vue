@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { privacyUrl, responsible } from '../lib/privacy'
+import { privacyUrl } from '../lib/privacy'
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
@@ -69,12 +69,7 @@ const submit = () => run(async () => {
       <p v-if="notice" role="status">{{ notice }}</p>
       <button class="btn primary" :disabled="busy">{{ mode === 'reset' ? 'Enviar enlace' : title }}</button>
     </form>
-    <!-- Short privacy notice where data is collected (LFPDPPP art. 16) -->
-    <p v-if="mode !== 'reset'" class="notice muted">
-      {{ responsible.name }} es responsable de tus datos. Usamos tu nombre y correo, o los de tu cuenta de Google, solo para
-      darte acceso a Clavis y avisarte sobre tu cuenta; no los usamos para publicidad. Para limitar su uso escribe a
-      {{ responsible.email }}. Consulta el <a :href="privacyUrl">aviso de privacidad</a>.
-    </p>
+    <p v-if="mode !== 'reset'" class="notice muted">Consulta el <a :href="privacyUrl">aviso de privacidad</a>.</p>
     <div class="alt">
       <button class="link" v-if="mode !== 'login'" type="button" @click="go('login')">Ya tengo cuenta</button>
       <button class="link" v-if="mode !== 'register'" type="button" @click="go('register')">Crear cuenta</button>
