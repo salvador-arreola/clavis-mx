@@ -1,0 +1,253 @@
+# Deploys to production when a release tag is pushed on a commit of main:
+#   vX.Y.Z           the API, then the app and the landing once the API is live, and a GitHub release
+#   vX.Y.Z-api       only the API (likewise -app and -landing)
+# Jobs that run third-party code (tests, builds) get no Google Cloud credentials; only the deploy jobs do, through
+# Workload Identity Federation. One manual approval per release.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-api'
+      - 'v[0-9]+.[0-9]+.[0-9]+-app'
+      - 'v[0-9]+.[0-9]+.[0-9]+-landing'
+
+permissions: {}
+
+env:
+  PROJECT: clavis-mx
+  REGION: us-central1
+  FIREBASE_TOOLS: firebase-tools@15.37.0
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      api: ${{ steps.tag.outputs.api }}
+      web: ${{ steps.tag.outputs.web }}
+      full: ${{ steps.tag.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the tag
+        id: tag
+        run: |
+          if [[ ! $GITHUB_REF_NAME =~ ^(v[0-9]+\.[0-9]+\.[0-9]+)(-(api|app|landing))?$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-(api|app|landing)"; exit 1
+          fi
+          target=${BASH_REMATCH[3]:-all}
+          web='[]'
+          case $target in
+            all) web='["app","landing"]' ;;
+            app|landing) web="[\"$target\"]" ;;
+          esac
+          {
+            echo "version=${BASH_REMATCH[1]}"
+            echo "api=$([[ $target == all || $target == api ]] && echo true || echo false)"
+            echo "web=$web"
+            echo "full=$([[ $target == all ]] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Only release commits that are in main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tagged commit is not in main"; exit 1; }
+
+  test-api:
+    needs: plan
+    if: needs.plan.outputs.api == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test against the Firestore emulator
+        env:
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8081
+        run: |
+          docker compose up --build -d --wait emulators
+          cd backend
+          pip install -q -r requirements-dev.txt
+          python -m pytest -q -rs | tee /tmp/tests.txt
+          if grep -q SKIPPED /tmp/tests.txt; then echo "::error::Some tests were skipped"; exit 1; fi
+      - name: Build the image
+        run: |
+          docker build --platform linux/amd64 -t "clavis-api:$GITHUB_SHA" backend
+          docker save "clavis-api:$GITHUB_SHA" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: image
+          path: image.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  build-web:
+    needs: plan
+    if: needs.plan.outputs.web != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.web) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Configure the app
+        if: matrix.target == 'app'
+        env:
+          CONFIG: ${{ toJSON(vars) }}
+        run: |
+          for key in API_KEY AUTH_DOMAIN PROJECT_ID STORAGE_BUCKET MESSAGING_SENDER_ID APP_ID; do
+            value=$(jq -er ".VITE_FIREBASE_$key" <<<"$CONFIG") || { echo "::error::Missing variable VITE_FIREBASE_$key"; exit 1; }
+            echo "VITE_FIREBASE_$key=$value" >> frontend/.env.production
+          done
+      - name: Build
+        working-directory: frontend
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          npm ci
+          if [ "$TARGET" = landing ]; then npm run build:landing; mv dist-landing ../site; else npm run build; mv dist ../site; fi
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: site-${{ matrix.target }}
+          path: site
+          retention-days: 1
+          if-no-files-found: error
+
+  # The single manual approval: everything after it runs on its own.
+  approve:
+    needs: [plan, test-api, build-web]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - run: echo "Approved ${{ github.ref_name }}"
+
+  deploy-api:
+    needs: [plan, test-api, approve]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.api == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production-api
+      url: https://app.clavis.mx/api/health
+    concurrency:
+      group: deploy-api
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: image
+      - uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: gha-api@clavis-mx.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3.0.1
+      - name: Push the image
+        id: push
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          repo="$REGION-docker.pkg.dev/$PROJECT/clavis/clavis-api"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker load < image.tar.gz
+          for tag in "$GITHUB_SHA" "$VERSION"; do
+            docker tag "clavis-api:$GITHUB_SHA" "$repo:$tag"
+            docker push -q "$repo:$tag"
+          done
+          image=$(docker image inspect "$repo:$GITHUB_SHA" --format '{{join .RepoDigests "\n"}}' | grep "^$repo@sha256:")
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+      - name: Deploy without traffic, check, switch, check again
+        env:
+          IMAGE: ${{ steps.push.outputs.image }}
+        run: scripts/deploy-api.sh "$IMAGE" "$GITHUB_SHA"
+
+  # Waits for the API, so the app never goes live ahead of the endpoints it calls.
+  deploy-web:
+    needs: [plan, build-web, approve, deploy-api]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.web != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production-hosting
+      url: https://clavis.mx
+    concurrency:
+      group: deploy-${{ matrix.target }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.web) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: site-${{ matrix.target }}
+          path: ${{ matrix.target == 'landing' && 'frontend/dist-landing' || 'frontend/dist' }}
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22'
+      - uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: gha-hosting@clavis-mx.iam.gserviceaccount.com
+      - name: Deploy
+        run: |
+          site=clavis-mx; [ "$TARGET" = app ] && site=app-clavis-mx
+          npx -y "$FIREBASE_TOOLS" deploy --only "hosting:$site" --project "$PROJECT" --non-interactive -m "$GITHUB_REF_NAME $GITHUB_SHA"
+      - name: Check that the live site is this build
+        run: |
+          site=clavis-mx dir=frontend/dist-landing
+          if [ "$TARGET" = app ]; then site=app-clavis-mx dir=frontend/dist; fi
+          want=$(sha256sum < "$dir/index.html")
+          for _ in 1 2 3 4 5 6; do
+            if [ "$(curl -s -m 20 "https://$site.web.app/" | sha256sum)" = "$want" ]; then echo "Live"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::https://$site.web.app is not serving this build"; exit 1
+
+  github-release:
+    needs: [plan, deploy-api, deploy-web]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.full == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Clavis $GITHUB_REF_NAME"
