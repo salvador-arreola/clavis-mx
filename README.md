@@ -108,6 +108,12 @@ balance, which never entered a payment complement). The dashboard shows the paye
 the amount; after the SPEI transfer, its tracking key is registered and the refund shows as sent, with a link to
 Banxico's CEP. Refunding an overpayment brings the invoice back to its total.
 
+## Error reporting
+
+With `SENTRY_DSN` set, the API reports unhandled errors, 5xx responses and `logging` errors to Sentry, tagged with the
+Cloud Run revision (`backend/app/monitoring.py`). Customer data stays out: no request or provider bodies, no user info
+or cookies, and no local variables in stack traces. Without the variable, as in local runs and tests, nothing is sent.
+
 ## Tests
 
 ```sh
