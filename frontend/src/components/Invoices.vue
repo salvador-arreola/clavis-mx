@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
-import { collection, limit, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { Timestamp, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import FiscalDetail, { type Cfdi, type Mail } from './FiscalDetail.vue'
 import QrCode from './QrCode.vue'
 import { db } from '../lib/db'
@@ -14,6 +14,17 @@ interface Invoice {
   cfdi?: Cfdi | null; cancel?: { status: string } | null; refundDueCents?: number
   customer?: { email?: string; phone?: string }; mail?: Mail | null
   lastPush?: { id: string; phone: string; amountCents: number; status: 'pending' | 'paid'; expiresAt: Timestamp } | null
+  dueDate?: string; createdAt: Timestamp; lastPaidAt?: Timestamp
+}
+
+// Dates are Mexico City days, like the backend's due dates.
+const mxDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(d)
+const dayLabel = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const showDay = (iso: string) => dayLabel.format(new Date(`${iso}T12:00:00Z`))
+function weekFromToday() {
+  const d = new Date(`${mxDay(new Date())}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 7)
+  return d.toISOString().slice(0, 10)
 }
 
 // SAT catalogs, trimmed to what a small business invoicing services uses.
@@ -32,7 +43,7 @@ const uses = [
   ['G03', 'Gastos en general'], ['G01', 'Adquisición de mercancías'], ['I04', 'Equipo de cómputo y accesorios'],
   ['I08', 'Otra maquinaria y equipo'], ['S01', 'Sin efectos fiscales'],
 ] as const
-const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', phone: '', concept: '', total: '' })
+const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', use: 'G03', email: '', phone: '', concept: '', total: '', dueDate: weekFromToday() })
 // SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
 const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
@@ -47,19 +58,57 @@ const busy = ref(false)
 const form = ref(emptyForm())
 const selected = computed(() => invoices.value.find((i) => i.id === selectedId.value))
 const filter = ref('all')
-const filters = [['all', 'Todas'], ['pending', 'Por cobrar'], ['partial', 'Parciales'], ['paid', 'Pagadas'], ['overpaid', 'De más'], ['canceled', 'Canceladas']] as const
-const count = (status: string) => status === 'all' ? invoices.value.length : invoices.value.filter((i) => i.status === status).length
-const shown = computed(() => filter.value === 'all' ? invoices.value : invoices.value.filter((i) => i.status === filter.value))
-const sum = (f: (i: Invoice) => number) => invoices.value.reduce((total, i) => total + f(i), 0)
-const open = (i: Invoice) => !i.cancel && i.status !== 'canceled'
-const due = computed(() => sum((i) => open(i) ? Math.max(0, i.totalCents - i.paidCents) : 0))
-const refundDue = computed(() => sum((i) => i.refundDueCents ?? 0))
-const received = computed(() => sum((i) => i.paidCents))
-const excess = computed(() => sum((i) => Math.max(0, i.paidCents - i.totalCents)))
-// Ticks so a push request flips to "expired" without a reload.
+// Ticks so push requests expire and invoices fall due without a reload.
 const clock = ref(Date.now())
 const ticker = setInterval(() => { clock.value = Date.now() }, 15_000)
 onUnmounted(() => clearInterval(ticker))
+const filters = [['all', 'Todas'], ['overdue', 'Vencidas'], ['pending', 'Por cobrar'], ['partial', 'Parciales'], ['paid', 'Pagadas'], ['overpaid', 'De más'], ['canceled', 'Canceladas']] as const
+const today = computed(() => mxDay(new Date(clock.value)))
+const open = (i: Invoice) => !i.cancel && i.status !== 'canceled'
+const remaining = (i: Invoice) => open(i) ? Math.max(0, i.totalCents - i.paidCents) : 0
+const overdue = (i: Invoice) => remaining(i) > 0 && !!i.dueDate && i.dueDate < today.value
+const matches = (i: Invoice, key: string) => key === 'all' || (key === 'overdue' ? overdue(i) : i.status === key)
+const count = (key: string) => invoices.value.filter((i) => matches(i, key)).length
+const shown = computed(() => invoices.value.filter((i) => matches(i, filter.value)))
+const sum = (f: (i: Invoice) => number) => invoices.value.reduce((total, i) => total + f(i), 0)
+const due = computed(() => sum(remaining))
+const overdueCents = computed(() => sum((i) => overdue(i) ? remaining(i) : 0))
+// Time from issuing to the last payment, over fully paid invoices.
+const avgCollection = computed(() => {
+  const paid = invoices.value.filter((i) => (i.status === 'paid' || i.status === 'overpaid') && i.lastPaidAt)
+  if (!paid.length) return ''
+  const ms = paid.reduce((t, i) => t + i.lastPaidAt!.toMillis() - i.createdAt.toMillis(), 0) / paid.length
+  const minutes = Math.max(1, Math.round(ms / 60_000))
+  if (minutes < 60) return `${minutes} min`
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h`
+  return `${(minutes / 1440).toFixed(1)} días`
+})
+function state(i: Invoice): [string, string] {
+  if (i.cancel && i.status !== 'canceled') return ['canceled', 'Cancelando']
+  if (i.cancel || i.status === 'canceled') return ['canceled', 'Cancelada']
+  if (overdue(i)) return ['overdue', 'Vencida']
+  return [i.status, statusLabel[i.status] ?? i.status]
+}
+const dueText = (i: Invoice) => !i.dueDate || !remaining(i) ? ''
+  : overdue(i) ? `Venció el ${showDay(i.dueDate)}` : i.dueDate === today.value ? 'Vence hoy' : `Vence el ${showDay(i.dueDate)}`
+
+// Payments received today (Mexico City), for the dashboard.
+const paidToday = ref(0)
+let stopToday: (() => void) | undefined
+function watchToday() {
+  stopToday?.()
+  const start = Timestamp.fromDate(new Date(`${today.value}T00:00:00-06:00`))
+  stopToday = onSnapshot(
+    query(collection(db, 'businesses', props.bid, 'payments'), where('paidAt', '>=', start)),
+    (snap) => { paidToday.value = snap.docs.reduce((t, d) => t + (d.data().appliedCents ?? 0), 0) },
+  )
+}
+watchToday()
+watch(today, watchToday)
+onUnmounted(() => stopToday?.())
+const refundDue = computed(() => sum((i) => i.refundDueCents ?? 0))
+const received = computed(() => sum((i) => i.paidCents))
+const excess = computed(() => sum((i) => Math.max(0, i.paidCents - i.totalCents)))
 const pushPhone = ref('')
 const time = new Intl.DateTimeFormat('es-MX', { timeStyle: 'short' })
 const masked = (phone: string) => `${phone.slice(0, 2)} •••• ${phone.slice(-4)}`
@@ -101,13 +150,13 @@ const charge = (id: string) => run(async () => {
 const create = () => run(async () => {
   const totalCents = parseCents(form.value.total)
   if (totalCents === null) throw new Error('Escribe un monto válido, por ejemplo 150.00')
-  const { legalName, taxId, taxSystem, zip, use, email, phone, concept } = form.value
+  const { legalName, taxId, taxSystem, zip, use, email, phone, concept, dueDate } = form.value
   const { id, mail } = await post<{ id: string; mail: string | null }>('/invoices', {
     customer: {
       legalName, taxId: taxId.trim().toUpperCase(), taxSystem, zip, use,
       ...(email.trim() ? { email } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}),
     },
-    concept, totalCents,
+    concept, totalCents, dueDate,
   })
   form.value = emptyForm()
   selectedId.value = id
@@ -147,6 +196,9 @@ const copy = () => run(async () => {
 <template>
   <dl v-if="loaded && invoices.length" class="totals">
     <div><dt>Por cobrar</dt><dd class="num">{{ money(due) }}</dd></div>
+    <div><dt>Vencido</dt><dd class="num" :class="{ error: overdueCents }">{{ money(overdueCents) }}</dd></div>
+    <div><dt>Cobrado hoy</dt><dd class="num">{{ money(paidToday) }}</dd></div>
+    <div v-if="avgCollection"><dt>Tiempo promedio de cobro</dt><dd class="num">{{ avgCollection }}</dd></div>
     <div><dt>Recibido</dt><dd class="num">{{ money(received) }}</dd></div>
     <div v-if="excess"><dt>Pagado de más</dt><dd class="num error">{{ money(excess) }}</dd></div>
     <div v-if="refundDue"><dt>Por devolver</dt><dd class="num error">{{ money(refundDue) }}</dd></div>
@@ -173,6 +225,9 @@ const copy = () => run(async () => {
     <fieldset>
       <legend>Venta</legend>
       <label class="wide">Concepto <input v-model="form.concept" required maxlength="40" autocomplete="off" /></label>
+      <label>Fecha límite de pago <input v-model="form.dueDate" type="date" required class="num" :aria-describedby="form.dueDate && form.dueDate < today ? 'due-past' : undefined" />
+        <small v-if="form.dueDate && form.dueDate < today" id="due-past" class="muted">La fecha ya pasó: la factura nacerá vencida.</small>
+      </label>
       <label>Monto con IVA (MXN) <input v-model="form.total" required inputmode="decimal" placeholder="0.00" autocomplete="off" class="num" /></label>
       <button class="btn primary" :disabled="busy">{{ busy ? 'Timbrando…' : 'Facturar y cobrar' }}</button>
     </fieldset>
@@ -183,7 +238,8 @@ const copy = () => run(async () => {
 
   <div class="work" :class="{ open: selected }">
     <section v-if="selected" class="panel" aria-label="Detalle de la factura">
-      <h2>Factura {{ selected.folio }} · <span role="status">{{ selected.cancel && selected.status !== 'canceled' ? 'Cancelando' : statusLabel[selected.status] }}</span></h2>
+      <h2>Factura {{ selected.folio }} · <span role="status">{{ state(selected)[1] }}</span></h2>
+      <p v-if="dueText(selected)" :class="{ error: overdue(selected) }">{{ dueText(selected) }}</p>
       <p>{{ selected.customerName }}<br><span class="muted">{{ selected.concept }}</span></p>
       <p><strong class="num">{{ money(selected.paidCents) }}</strong> de <span class="num">{{ money(selected.totalCents) }}</span></p>
       <p v-if="selected.refundDueCents" class="error"><strong class="num">{{ money(selected.refundDueCents) }}</strong> por devolver. Abajo están los datos para la transferencia.</p>
@@ -239,10 +295,10 @@ const copy = () => run(async () => {
           <tbody>
             <tr v-for="i in shown" :key="i.id" :class="{ on: i.id === selectedId }">
               <td class="fol"><button class="link num" :aria-label="`Ver factura ${i.folio}`" @click="openPanel(i.id)">{{ i.folio }}</button></td>
-              <td class="who">{{ i.customerName }}<br><span class="muted">{{ i.concept }}</span></td>
+              <td class="who">{{ i.customerName }}<br><span class="muted">{{ i.concept }}<template v-if="dueText(i)"> · <span :class="{ error: overdue(i) }">{{ dueText(i).toLowerCase() }}</span></template></span></td>
               <td class="amt num">{{ money(i.totalCents) }}</td>
               <td class="amt num paidcol">{{ money(i.paidCents) }}</td>
-              <td class="st"><span class="tag" :class="i.cancel ? 'canceled' : i.status">{{ i.cancel && i.status !== 'canceled' ? 'Cancelando' : statusLabel[i.status] }}</span></td>
+              <td class="st"><span class="tag" :class="state(i)[0]">{{ state(i)[1] }}</span></td>
             </tr>
           </tbody>
         </table>

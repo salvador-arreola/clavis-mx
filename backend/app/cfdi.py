@@ -4,7 +4,7 @@ Firestore is the source of truth for money; Facturapi only for fiscal documents.
 carries a key derived from our ids, so a retry finds the document instead of stamping it twice.
 """
 import logging
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 
 from . import facturapi, notify, store
 from .facturapi import FacturapiError
@@ -25,14 +25,16 @@ def _issue(key: str, create) -> dict:
         raise
 
 
-def stamp_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total_cents: int) -> dict:
+def stamp_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total_cents: int,
+                  due_date: date | None = None) -> dict:
     key = f"{bid}:{invoice_id}:I"
     fiscal = {
         "legal_name": customer["legalName"], "tax_id": customer["taxId"], "tax_system": customer["taxSystem"],
         "address": {"zip": customer["zip"]},  # no email: Clavis sends its own, with the payment link
     }
     return _issue(key, lambda: facturapi.create_invoice(
-        customer=fiscal, use=customer["use"], concept=concept, total_cents=total_cents, key=key))
+        customer=fiscal, use=customer["use"], concept=concept, total_cents=total_cents, key=key,
+        conditions=f"Fecha límite de pago: {due_date:%d/%m/%Y}" if due_date else None))
 
 
 def _rep_error(e: FacturapiError) -> str:

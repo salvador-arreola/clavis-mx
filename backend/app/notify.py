@@ -37,6 +37,15 @@ def _name(doc: dict) -> str:
     return f"{doc['series']}-{doc['folio']}" if doc.get("series") and doc.get("folio") else ""
 
 
+MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+          "noviembre", "diciembre")
+
+
+def _day(iso: str) -> str:
+    year, month, day = (int(part) for part in iso.split("-"))
+    return f"{day} de {MONTHS[month - 1]} de {year}"
+
+
 def _pay_url(invoice: dict) -> str:
     return f"{os.getenv('APP_URL', 'https://app.clavis.mx')}/pagar/{invoice['payToken']}"
 
@@ -110,6 +119,8 @@ def invoice(bid: str, invoice_id: str) -> dict | None:
         remaining = max(0, inv["totalCents"] - inv["paidCents"])
         name = _name(cfdi)
         rows = [("Concepto", inv["concept"]), ("Total", _money(inv["totalCents"]))]
+        if inv.get("dueDate") and remaining:
+            rows.append(("Fecha límite de pago", _day(inv["dueDate"])))
         if inv["paidCents"]:
             rows.append(("Saldo pendiente", _money(remaining)))
         rows.append(("Folio fiscal (UUID)", cfdi.get("uuid") or ""))

@@ -41,6 +41,8 @@ input, select { width: 100%; min-height: 44px; padding: .5rem .75rem; font: inhe
 .tag.partial { color: var(--warn); background: var(--warn-bg); }
 .tag.partial::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .tag.overpaid { color: var(--bad); background: var(--bad-bg); }
+.tag.overdue { color: var(--bad); background: var(--bad-bg); }
+.tag.overdue::before { border-style: dotted; }
 .tag.canceled { color: var(--muted); background: var(--bg); text-decoration: line-through; }
 .tag.canceled::before { border-style: dashed; }
 .page.error { padding: 1.5rem; }

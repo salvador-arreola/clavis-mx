@@ -282,7 +282,7 @@ def test_public_page_exposes_only_what_is_needed(api):
     url = f"/api/public/pay/{inv(api, iid)['payToken']}"
     assert api.get(url).json() == {
         "concept": "Servicio", "status": "pending", "remainingCents": 15000, "qrString": "qr-" + q,
-        "simulated": False}
+        "simulated": False, "dueDate": (store.today() + timedelta(days=7)).isoformat()}
     send(api, event(q, 150))
     assert api.get(url).json()["qrString"] is None
     assert api.get(f"/api/public/pay/{iid}").status_code == 404

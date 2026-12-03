@@ -1,6 +1,6 @@
 """Firestore writes for invoices, charges and payments. All money is integer cents."""
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from typing import NamedTuple
@@ -64,8 +64,20 @@ def check_quota(bid: str) -> None:
         raise QuotaExceeded
 
 
+MEXICO = timezone(timedelta(hours=-6))  # Mexico City has no daylight saving time since 2022
+
+
+def due_at(day: date) -> datetime:
+    """An invoice is due until the end of its due date, Mexico City time."""
+    return datetime.combine(day, time(23, 59, 59), MEXICO)
+
+
+def today() -> date:
+    return now().astimezone(MEXICO).date()
+
+
 def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, total_cents: int,
-                   cfdi: dict | None) -> str:
+                   cfdi: dict | None, due_date: date | None = None) -> str:
     client = db()
     counter = _business(bid).collection("meta").document("counters")
     ref = _invoice(bid, invoice_id)
@@ -82,6 +94,7 @@ def create_invoice(bid: str, invoice_id: str, customer: dict, concept: str, tota
         tx.create(ref, {
             "folio": folio, "customerName": customer["legalName"], "customer": customer, "concept": concept,
             "totalCents": total_cents, "paidCents": 0, "status": "pending", "cfdi": cfdi,
+            **({"dueDate": due_date.isoformat(), "dueAt": due_at(due_date)} if due_date else {}),
             "payToken": pay_token, "activeCharge": None, "createdAt": now(),
         })
         # Top level, so the browser can never read it.
@@ -232,6 +245,7 @@ def public_invoice(token: str) -> dict:
         "remainingCents": max(0, invoice["totalCents"] - invoice["paidCents"]),
         "qrString": charge["qrString"] if charge else None,
         "simulated": is_sandbox(target["bid"]),
+        "dueDate": invoice.get("dueDate"),
     }
 
 

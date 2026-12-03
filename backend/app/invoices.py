@@ -1,9 +1,10 @@
 import logging
 import secrets
+from datetime import date, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import cfdi, facturapi, notify, pey, store
 from .access import Access
@@ -39,6 +40,15 @@ class NewInvoice(BaseModel):
     customer: Customer
     concept: str = Field(min_length=1, max_length=40)
     totalCents: int = Field(strict=True, ge=1, le=100_000_000)
+    dueDate: date | None = None  # last day to pay; defaults to a week from today
+
+    @field_validator("dueDate")
+    @classmethod
+    def reasonable(cls, value: date | None) -> date | None:
+        # A past date is allowed (the invoice is born overdue, useful to show reminders), within limits.
+        if value and not (store.today() - timedelta(days=30) <= value <= store.today() + timedelta(days=365)):
+            raise ValueError("La fecha límite debe estar entre hace 30 días y dentro de un año")
+        return value
 
 
 class Resend(BaseModel):
@@ -105,8 +115,9 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
         store.check_quota(access.bid)
         invoice_id = store.new_invoice_id(access.bid)
         # Stamp first: an invoice the SAT rejects is never saved or charged.
-        stamped = cfdi.stamp_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents)
-        store.create_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, stamped)
+        due = body.dueDate or store.today() + timedelta(days=7)
+        stamped = cfdi.stamp_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, due)
+        store.create_invoice(access.bid, invoice_id, customer, body.concept, body.totalCents, stamped, due)
     except store.QuotaExceeded:
         raise HTTPException(429, "Tu espacio de prueba llegó a su límite de facturas")
     except facturapi.FacturapiError as e:

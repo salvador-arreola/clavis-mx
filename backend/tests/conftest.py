@@ -32,9 +32,10 @@ def fapi(monkeypatch):
         state.keys[key] = doc["id"]
         return summary(doc)
 
-    def create_invoice(*, customer, use, concept, total_cents, key):
+    def create_invoice(*, customer, use, concept, total_cents, key, conditions=None):
         check_fail("create_invoice")
-        return add(key, "I", customer=customer, use=use, concept=concept, total=total_cents, due=total_cents, reps=0)
+        return add(key, "I", customer=customer, use=use, concept=concept, total=total_cents, due=total_cents, reps=0,
+                   conditions=conditions)
 
     def create_payment_complement(*, invoice_id, customer_id, amount_cents, paid_at, key):
         check_fail("create_payment_complement")
