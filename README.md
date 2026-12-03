@@ -94,8 +94,8 @@ docker compose exec api python -c "from app import reminders; print(reminders.ru
 
 ## Privacy notice
 
-The full notice is at https://clavis.mx/privacidad, a second page of the landing build (`frontend/src/views/Privacy.vue`;
-the app's old `/privacidad` path redirects there), following the Ley Federal de
+The full notice is at https://clavis.mx/privacidad, a second page of the landing build (`frontend/src/views/Privacy.vue`,
+served by a hosting rewrite with no redirects), following the Ley Federal de
 Protección de Datos Personales en Posesión de los Particulares (2025). The responsible party and contact address live in
 `frontend/src/lib/privacy.ts`. Short notices sit where data is collected (sign-up and sign-in, the invoice form), and the
 landing, dashboard, payment page and every email link to the full one. Requests go to privacy@clavis.mx.
