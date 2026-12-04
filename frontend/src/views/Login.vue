@@ -21,11 +21,28 @@ function go(next: Mode) {
   error.value = notice.value = ''
 }
 
+let attempt = 0
 async function run(action: () => Promise<unknown>, key: 'google' | 'form' = 'form') {
+  const mine = ++attempt
   error.value = notice.value = ''
   busy.value = true
   pending.value = key
-  try { await action() } catch (e) { error.value = authMessage(e) } finally { busy.value = false; pending.value = '' }
+  try { await action() } catch (e) {
+    if (mine === attempt) error.value = authMessage(e)
+  } finally {
+    // A newer attempt owns the state; an older one settling late must not reset it.
+    if (mine === attempt) { busy.value = false; pending.value = '' }
+  }
+}
+
+// Firebase reports a closed Google popup only 8-10 s later (it polls, then waits for a late sign-in). The person is
+// back as soon as this window has focus again, so free the buttons then; a sign-in that still lands goes through.
+function google() {
+  const release = () => setTimeout(() => {
+    if (pending.value === 'google') { busy.value = false; pending.value = '' }
+  }, 1000)
+  window.addEventListener('focus', release, { once: true })
+  return run(loginWithGoogle, 'google').finally(() => window.removeEventListener('focus', release))
 }
 
 const submit = () => run(async () => {
@@ -52,7 +69,7 @@ const submit = () => run(async () => {
     <RouterLink class="home" to="/" aria-label="Clavis, inicio"><BrandMark /></RouterLink>
     <h1>{{ title }}</h1>
     <template v-if="mode !== 'reset'">
-      <button class="btn" type="button" :disabled="busy" :aria-busy="pending === 'google'" @click="run(loginWithGoogle, 'google')">Continuar con Google</button>
+      <button class="btn" type="button" :disabled="busy" :aria-busy="pending === 'google'" @click="google">Continuar con Google</button>
       <p class="or">o con tu correo</p>
     </template>
     <form @submit.prevent="submit">
