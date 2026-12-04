@@ -21,9 +21,9 @@ class NotAllowed(Exception):
 
 
 def check_recipient(role: str, own_email: str | None, email: str | None) -> None:
-    """Only the owner writes to third parties. Sandboxes and the demo can only email themselves,
-    so a public sign-up cannot turn our domain into a spam relay."""
-    if not email or role == "owner":
+    """Sandboxes can only email themselves, so a public sign-up cannot turn our domain into a spam relay. The owner
+    and the judges' demo write to anyone; the demo is capped per day (store.spend_demo_mail)."""
+    if not email or role in ("owner", "demo"):
         return
     if not own_email or email.lower() != own_email.lower():
         raise NotAllowed("En esta cuenta solo puedes enviar correos a tu propio correo verificado.")

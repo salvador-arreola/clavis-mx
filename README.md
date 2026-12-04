@@ -138,8 +138,8 @@ El recorrido paso a paso está en [docs/testing.md](docs/testing.md).
   genera hasta 20 QR por factura al día. Hay un máximo de 10 solicitudes al celular por factura.
 - **Consentimiento de quien paga.** Para usar el celular o el correo del cliente, el negocio confirma que lo aceptó, y el
   servidor guarda quién y cuándo (términos de pey, cláusula 9.2).
-- **Correos solo a quien corresponde.** El sandbox y la cuenta de demostración solo pueden escribir a su propio correo
-  verificado.
+- **Correos solo a quien corresponde.** El sandbox solo puede escribir a su propio correo verificado. La cuenta de
+  demostración escribe a cualquier correo, hasta 30 al día.
 - **Secretos fuera del código.** Las llaves viven en Secret Manager. El API rechaza llaves de producción de Facturapi y
   el reporte de errores (Sentry) excluye datos de clientes.
 

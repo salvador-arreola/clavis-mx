@@ -49,7 +49,7 @@ const emptyForm = () => ({ legalName: '', taxId: '', taxSystem: '601', zip: '', 
 // SAT's published test taxpayer, so anyone can try the flow without real fiscal data.
 const testCustomer = { legalName: 'ESCUELA KEMPER URGATE', taxId: 'EKU9003173C9', taxSystem: '601', zip: '42501', use: 'G03' }
 
-// ownEmail: null for the owner (writes to anyone); otherwise the only address this account can email.
+// ownEmail: null where the account writes to anyone (owner, demo); in a sandbox, the only address it can email.
 const props = defineProps<{ bid: string; simulated: boolean; ownEmail: string | null }>()
 const invoices = ref<Invoice[]>([])
 const loaded = ref(false)

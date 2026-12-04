@@ -1,7 +1,5 @@
 from uuid import uuid4
 
-import pytest
-
 from app import store
 from app.mailer import MailError
 from test_cfdi import payments
@@ -38,17 +36,28 @@ def test_customer_text_is_escaped(api, outbox):
     assert "<script>" not in outbox.sent[0].html and "&lt;script&gt;" in outbox.sent[0].html
 
 
-@pytest.mark.parametrize("role", ["sandbox", "demo"])
-def test_test_accounts_only_email_themselves(api, outbox, role):
-    bid = "sandbox-" + uuid4().hex if role == "sandbox" else "b" + uuid4().hex
-    api.bid = bid
-    api.as_role(role, bid, "yo@example.com")
+def test_sandboxes_only_email_themselves(api, outbox):
+    api.bid = "sandbox-" + uuid4().hex
+    api.as_role("sandbox", api.bid, "yo@example.com")
     res = api.post("/api/invoices", json=body(totalCents=100, customer=WITH_EMAIL))
     assert res.status_code == 422 and "tu propio correo" in res.json()["detail"]
     create(api, 100, {**CUSTOMER, "email": "YO@example.com"})
     assert [m.to for m in outbox.sent] == ["YO@example.com"]
-    api.as_role(role, bid, None)  # unverified: nobody to write to
+    api.as_role("sandbox", api.bid, None)  # unverified: nobody to write to
     assert api.post("/api/invoices", json=body(totalCents=100, customer=WITH_EMAIL)).status_code == 422
+
+
+def test_the_demo_emails_anyone_a_few_times_a_day(api, outbox, monkeypatch):
+    monkeypatch.setattr(store, "DEMO_DAILY_MAILS", 2)
+    api.bid = "b" + uuid4().hex
+    api.as_role("demo", api.bid, "jurado@example.com")
+    iid = create(api, 100)
+    create(api, 100, {**CUSTOMER, "email": "JURADO@example.com"})  # its own address does not count
+    assert api.post(f"/api/invoices/{iid}/email", json={}).status_code == 200
+    res = api.post("/api/invoices", json=body(totalCents=100, customer=WITH_EMAIL))
+    assert res.status_code == 429 and "correos hoy" in res.json()["detail"]
+    assert api.post(f"/api/invoices/{iid}/email", json={}).status_code == 429
+    assert [m.to for m in outbox.sent] == ["cliente@example.com", "JURADO@example.com", "cliente@example.com"]
 
 
 def test_sandbox_email_says_it_is_simulated(api, outbox):

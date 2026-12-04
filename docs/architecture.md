@@ -47,7 +47,7 @@ Cada cuenta pertenece a un negocio (`businesses/{bid}`), asignado en el servidor
 | Rol | Quién | Negocio | Cobros |
 | --- | --- | --- | --- |
 | `owner` | Correos en `OWNER_EMAILS` | El negocio real | Dinero real, sin topes de demostración |
-| `demo` | El correo en `DEMO_EMAIL` (jurado) | `demo` | Dinero real, hasta $1.00 por factura y 30 cobros al día |
+| `demo` | El correo en `DEMO_EMAIL` (jurado) | `demo` | Dinero real, hasta $1.00 por factura y 30 cobros al día; correos a cualquier dirección, hasta 30 al día |
 | `sandbox` | Cualquier cuenta nueva | Uno propio por cuenta | Simulados: no se mueve dinero |
 
 Solo un correo verificado puede obtener los roles `owner` o `demo`. El rol y el negocio viajan en los claims del token,
