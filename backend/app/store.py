@@ -18,6 +18,7 @@ PUBLIC_DAILY_QRS = 20  # per invoice, created from the payment page
 LOCK = timedelta(seconds=45)
 DEMO_MAX_CENTS = 100
 DEMO_DAILY_CHARGES = 30  # QR codes and push requests together
+DEMO_DAILY_MAILS = 30  # emails the demo sends to addresses other than its own
 PUSH_SECONDS = 15 * 60
 MAX_PUSHES = 10  # per invoice: a phone should not be flooded with requests
 SANDBOX_MAX_INVOICES = 50
@@ -159,6 +160,23 @@ def _spend_demo_quota(tx, bid: str, remaining: int) -> None:
     if remaining > DEMO_MAX_CENTS or used >= DEMO_DAILY_CHARGES:
         raise QuotaExceeded
     tx.set(quota, {"count": used + 1})
+
+
+class MailQuota(Exception):
+    pass
+
+
+def spend_demo_mail(bid: str) -> None:
+    quota = _business(bid).collection("meta").document(f"mail-{now():%Y%m%d}")
+
+    @firestore.transactional
+    def run(tx):
+        used = (quota.get(transaction=tx).to_dict() or {}).get("count", 0)
+        if used >= DEMO_DAILY_MAILS:
+            raise MailQuota
+        tx.set(quota, {"count": used + 1})
+
+    run(db().transaction())
 
 
 def begin_charge(bid: str, invoice_id: str, *, demo: bool, public: bool = False) -> tuple[dict, dict | None]:

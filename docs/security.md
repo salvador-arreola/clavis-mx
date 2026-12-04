@@ -41,6 +41,7 @@ también pasan por ahí, sin retos de bots que los bloqueen.
 | Solicitudes al celular por factura | 10, una a la vez, de 15 minutos cada una |
 | Facturas por sandbox | 50 |
 | Correos y recordatorios manuales | 5 por factura |
+| Correos de la cuenta de demostración a otras direcciones | 30 al día |
 
 ## Secretos
 

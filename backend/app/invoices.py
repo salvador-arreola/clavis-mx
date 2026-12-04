@@ -103,6 +103,17 @@ class Simulation(BaseModel):
     kind: Literal["full", "partial", "again", "late", "push"] = "full"
 
 
+def _spend_demo_mail(access: Access, email: str | None) -> None:
+    """The demo can write to anyone, a few times a day: its password goes to several judges."""
+    if access.role != "demo" or not email or email.lower() == (access.email or "").lower():
+        return
+    try:
+        store.spend_demo_mail(access.bid)
+    except store.MailQuota:
+        raise HTTPException(429, f"La cuenta de demostración ya envió {store.DEMO_DAILY_MAILS} correos hoy. "
+                                 "Deja el correo vacío o usa el de la cuenta")
+
+
 @router.post("/invoices", status_code=201)
 def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
     if access.role == "demo" and body.totalCents > store.DEMO_MAX_CENTS:
@@ -115,6 +126,7 @@ def create_invoice(body: NewInvoice, access: Access = Depends(can_invoice)):
         notify.check_recipient(access.role, access.email, customer.get("email"))
     except notify.NotAllowed as e:
         raise HTTPException(422, str(e))
+    _spend_demo_mail(access, customer.get("email"))
     try:
         store.check_quota(access.bid)
         invoice_id = store.new_invoice_id(access.bid)
@@ -249,6 +261,7 @@ def email_invoice(invoice_id: str, body: Resend, access: Access = Depends(can_in
             store.add_consent(access.bid, invoice_id, store.consent_record(access, {"email": body.email}))
         if body.email:
             store.set_customer_email(access.bid, invoice_id, body.email)
+        _spend_demo_mail(access, email)
         mail = notify.invoice(access.bid, invoice_id)
     except store.NotFound:
         raise HTTPException(404, "Factura no encontrada")

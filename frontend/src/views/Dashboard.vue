@@ -38,7 +38,7 @@ async function act(action: () => unknown, done = '') {
         <p><strong>Modo de pruebas del PAC.</strong> Las facturas y los complementos de pago tienen UUID, XML y PDF, pero no tienen validez fiscal.</p>
       </div>
       <Invoices :key="access.bid" :bid="access.bid" :simulated="access.role === 'sandbox'"
-        :own-email="access.role === 'owner' ? null : (user?.emailVerified ? user.email : '')" />
+        :own-email="access.role === 'sandbox' ? (user?.emailVerified ? user.email : '') : null" />
     </template>
     <p class="muted"><a :href="privacyUrl">Aviso de privacidad</a></p>
   </main>

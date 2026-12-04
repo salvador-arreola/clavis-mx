@@ -40,10 +40,10 @@ los recibos.
 En la entrega del hackatón va una cuenta de demostración con cobros reales: cada factura puede ser de hasta $1.00 y se
 paga desde cualquier app bancaria con CoDi. Ahí el flujo es el mismo, pero sin botones de simulación:
 
-1. Crea una factura de $0.01 a $1.00 (o usa una de las de ejemplo) y escanea su QR con la app de tu banco, o envía una
-   solicitud de pago a tu celular desde **Cobro al celular**.
-2. Paga. En segundos, sin recargar, la factura pasa a "Pagada", aparece su complemento de pago y llega el recibo al
-   correo de la cuenta.
+1. Crea una factura de $0.01 a $1.00 (o usa una de las de ejemplo) con tu propio correo, y escanea su QR con la app
+   de tu banco o envía una solicitud de pago a tu celular desde **Cobro al celular**.
+2. Paga. En segundos, sin recargar, la factura pasa a "Pagada", aparece su complemento de pago y te llega el recibo
+   por correo.
 
 Los cobros de esa cuenta van a la CLABE del proyecto y no se devuelven: usa montos pequeños.
 
