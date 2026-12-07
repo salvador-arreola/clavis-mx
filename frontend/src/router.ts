@@ -9,7 +9,7 @@ export const router = createRouter({
     { path: '/login', component: () => import('./views/Login.vue') },
     { path: '/tablero', component: () => import('./views/Dashboard.vue'), meta: { auth: true } },
     { path: '/pagar/:token', component: () => import('./views/Pay.vue') },
-    { path: '/:rest(.*)*', redirect: '/' },
+    { path: '/:rest(.*)*', component: () => import('./views/Missing.vue') },
   ],
 })
 

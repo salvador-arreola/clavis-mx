@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import BrandMark from '../components/BrandMark.vue'
+import MissingSlip from '../components/MissingSlip.vue'
 import QrCode from '../components/QrCode.vue'
 import { money } from '../lib/money'
 import { ApiError, api } from '../lib/session'
@@ -17,6 +18,7 @@ const dueText = (iso: string) => `${iso < today ? 'Venció el' : 'Paga antes del
 const token = String(useRoute().params.token)
 const charge = ref<Charge | null>(null)
 const error = ref('')
+const missing = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
 let renewedAt = 0
@@ -40,7 +42,7 @@ async function load() {
     error.value = ''
     if (charge.value.remainingCents === 0) return
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) { error.value = 'Este cobro no existe.'; return }
+    if (e instanceof ApiError && e.status === 404) { missing.value = true; return }
     error.value = 'Sin conexión. Reintentando…'
     next = 10000
   }
@@ -53,9 +55,11 @@ onUnmounted(() => { stopped = true; clearTimeout(timer) })
 <template>
   <main class="pay" :class="{ done: charge?.remainingCents === 0 }">
     <BrandMark />
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <MissingSlip v-if="missing" class="gone" title="Este cobro no existe" label="Enlace"
+      text="Revisa que el enlace esté completo. Si lo copiaste de un correo o de un mensaje, pide al negocio que te lo envíe de nuevo." />
+    <p v-else-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="!charge" class="loading" role="status"><span class="spinner" aria-hidden="true"></span>Cargando el cobro…</p>
-    <h1 v-if="error && !charge" class="sr">Cobro</h1>
+    <h1 v-if="error && !charge && !missing" class="sr">Cobro</h1>
     <template v-if="charge">
       <p v-if="charge.simulated" class="sim"><strong>Simulación.</strong> No es un cobro real: no pagues ni compartas datos.</p>
       <template v-if="charge.remainingCents === 0">
@@ -96,4 +100,5 @@ ol { margin: 0; padding-left: 1.5rem; text-align: left; } .sim { padding: .75rem
 .spinner { width: 20px; height: 20px; border: 2px solid var(--navy); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .tick { animation: none; } .spinner { animation-duration: 1.6s; } }
 .foot { font-size: .875rem; }
+.gone { width: 100%; }
 </style>

@@ -14,8 +14,14 @@ export default defineConfig({
   build: {
     outDir: dir('./dist-landing'),
     emptyOutDir: true,
-    // Two pages: the landing and the privacy notice (served at /privacidad by cleanUrls).
-    rollupOptions: { input: { main: dir('./landing/index.html'), privacidad: dir('./landing/privacidad.html') } },
+    // The landing, the privacy notice (rewritten to /privacidad) and the page Firebase Hosting serves for unknown paths.
+    rollupOptions: {
+      input: {
+        main: dir('./landing/index.html'),
+        privacidad: dir('./landing/privacidad.html'),
+        404: dir('./landing/404.html'),
+      },
+    },
   },
   server: { port: 5174 },
 })
