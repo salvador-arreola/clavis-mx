@@ -274,3 +274,9 @@ música se generaron con ElevenLabs, y la edición se hizo con Remotion.
 | Jesus Salvador Arreola Rojas | [salvador-arreola](https://github.com/salvador-arreola) |
 
 Aviso de privacidad: [clavis.mx/privacidad](https://clavis.mx/privacidad).
+
+## Derechos
+
+© 2026 Jesus Salvador Arreola Rojas. Todos los derechos reservados. El código se publica para la evaluación del
+Hackatón México 2026; no se otorga licencia para usarlo, copiarlo, modificarlo ni distribuirlo. "Clavis" y su logotipo
+son marcas de su titular.
