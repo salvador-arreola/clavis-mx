@@ -44,3 +44,11 @@ repositorio registra el trabajo desde el primer commit. Esto es lo que Clavis us
 | [Firebase Local Emulator Suite](https://firebase.google.com/docs/emulator-suite) | Desarrollo y pruebas en local |
 
 No se usaron plantillas de interfaz, kits de componentes ni imágenes de terceros. El logotipo es propio (`assets/brand/`).
+
+## Herramientas de IA
+
+| Herramienta | Para qué |
+| --- | --- |
+| [Claude Code](https://www.anthropic.com/claude-code) | Ayuda en el desarrollo del código y la documentación |
+| [ElevenLabs](https://elevenlabs.io) | Narración (voz sintética) y música del video |
+| [Remotion](https://www.remotion.dev) | Edición del video |

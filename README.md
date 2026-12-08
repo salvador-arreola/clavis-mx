@@ -35,19 +35,21 @@ Proyecto para el [Hackatón México 2026](https://hackatonmexico.com/reglas), co
 
 ## Cobros reales
 
-Clavis está en producción y cobra con dinero real. El 2 de diciembre de 2026 se pagaron tres facturas de $0.01 con el
-QR de CoDi, de punta a punta: pago desde la app del banco, webhook firmado de pey, factura marcada como pagada,
-complemento de pago timbrado y recibo enviado por correo.
+Clavis está en producción y cobra con dinero real. Cada uno de estos pagos se hizo con el QR de CoDi desde la app de un
+banco, de punta a punta: webhook firmado de pey, factura marcada como pagada, complemento de pago timbrado y recibo
+enviado por correo.
 
-| Hora (Ciudad de México) | Monto | Cobro | Complemento de pago | Transacción de pey |
+| Fecha y hora (Ciudad de México) | Monto | Cobro | Complemento de pago | Referencia |
 | --- | --- | --- | --- | --- |
-| 15:56 | $0.01 | QR | P-6 | `01M8WC5D8Q6GF6VB7ZMQZGVQBR` |
-| 17:41 | $0.01 | QR | P-11 | `01M8WJ4V055ENKT4EJQJPRJAD1` |
-| 19:52 | $0.01 | QR | P-15 | `01M8WSN2NS69YQ46ZNW5G5ZVB5` |
+| 2 de diciembre, 15:56 | $0.01 | QR | P-6 | Transacción de pey `01M8WC5D8Q6GF6VB7ZMQZGVQBR` |
+| 2 de diciembre, 17:41 | $0.01 | QR | P-11 | Transacción de pey `01M8WJ4V055ENKT4EJQJPRJAD1` |
+| 2 de diciembre, 19:52 | $0.01 | QR | P-15 | Transacción de pey `01M8WSN2NS69YQ46ZNW5G5ZVB5` |
+| 7 de diciembre, 13:52 | $1.00 | QR, pagado desde otro banco | P-26 | Clave de rastreo SPEI `HSBC936504` |
 
-El 7 de diciembre se grabó en [el video](https://www.youtube.com/watch?v=cmrgKaKUqd0) un pago de $1.00 desde otro
-banco: el cliente escanea el QR, Clavis marca la factura como pagada y timbra el complemento P-26, y el depósito
-aparece en la cuenta del negocio con su clave de rastreo SPEI.
+El pago del 7 de diciembre está grabado en [el video](https://www.youtube.com/watch?v=cmrgKaKUqd0), sin cortes: el
+cliente escanea el QR, la pantalla de pago cambia sola a "Pago recibido" y el depósito aparece en la cuenta del negocio.
+
+![Pago real: la pantalla de pago de Clavis recibe el pago enviado desde la app del banco](assets/screenshots/real-payment.png)
 
 Las facturas y los complementos se timbran en el modo de pruebas del PAC: tienen UUID, XML y PDF, pero no validez
 fiscal.
@@ -128,6 +130,7 @@ Los detalles (vigencias, montos con comisión del pagador, idempotencia y lo que
 - **Sandbox:** crea una cuenta en [app.clavis.mx](https://app.clavis.mx/login?modo=registro). Entras a un espacio de
   prueba propio, donde las facturas se timbran en modo de pruebas y los pagos se simulan con un botón.
 - **Cuenta de demostración:** el jurado recibe en la entrega una cuenta con cobros reales de hasta $1.00.
+- **Video:** [un cobro real de $1.00 de principio a fin](https://www.youtube.com/watch?v=cmrgKaKUqd0), en 2 minutos.
 
 El recorrido paso a paso está en [docs/testing.md](docs/testing.md).
 
@@ -176,8 +179,9 @@ flowchart LR
 ```
 
 Cloudflare recibe todo el tráfico de clavis.mx y app.clavis.mx, incluido el API, y limita a 100 peticiones cada 10
-segundos (después responde 429) para frenar ataques de denegación de servicio. Detrás están FastAPI en Cloud Run, Vue 3 con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una
-factura, el modelo de datos y las decisiones de diseño están en [docs/architecture.md](docs/architecture.md).
+segundos (después responde 429) para frenar ataques de denegación de servicio. Detrás están FastAPI en Cloud Run, Vue 3
+con Vite y TypeScript en Firebase Hosting, Firestore y Firebase Auth. Los estados de una factura, el modelo de datos y
+las decisiones de diseño están en [docs/architecture.md](docs/architecture.md).
 
 ## Limitaciones conocidas
 
@@ -188,7 +192,8 @@ factura, el modelo de datos y las decisiones de diseño están en [docs/architec
 - **Un QR no se puede revocar.** pey no lo permite. Por eso el QR dura 24 horas como máximo, y un pago que llega
   después de cancelar queda por devolver.
 - **pey no devuelve dinero.** Las devoluciones se hacen por SPEI desde el banco del negocio y Clavis solo las registra.
-- **Pendiente de probar con dinero real:** una solicitud al celular pagada y una devolución.
+- **Pendiente de probar con dinero real:** pagar una solicitud al celular (en el video llega a la app del banco, pero no
+  se paga) y una devolución.
 
 ## Lo que sigue
 
@@ -208,7 +213,7 @@ cuenta:
 | Qué | Resultado |
 | --- | --- |
 | Pruebas del API | 194 pruebas con el emulador de Firestore, con fakes de pey, Facturapi y Resend |
-| Cobros reales | 3 pagos de $0.01 por QR, con webhook, complemento de pago y recibo por correo |
+| Cobros reales | 4 pagos por QR (tres de $0.01 y uno de $1.00 desde otro banco), con webhook, complemento de pago y recibo por correo |
 | Video | [Un pago de $1.00 de punta a punta](https://www.youtube.com/watch?v=cmrgKaKUqd0), desde otro banco, sin cortes |
 | Producción | API en Cloud Run, app y landing en Firebase Hosting, recordatorios con Cloud Scheduler |
 | Correos | Factura, recibo de pago y aviso de cancelación recibidos desde facturas@clavis.mx |
@@ -246,26 +251,9 @@ arquitectura (sitio y app en Firebase Hosting, API en Cloud Run, inicio de sesi�
 clavis.mx y el proyecto de Google Cloud. No se reutilizó código: todo el código de este repositorio se escribió
 durante el hackatón.
 
-**Servicios de terceros.**
-
-| Servicio | Para qué |
-| --- | --- |
-| [pey](https://docs.pey.mx) | Cobros CoDi (QR y solicitudes al celular) y webhooks de pago |
-| [Facturapi](https://www.facturapi.io) | PAC: timbrado de facturas, complementos de pago y cancelaciones, en modo de pruebas |
-| [Resend](https://resend.com) | Envío de correos desde facturas@clavis.mx |
-| Firebase | Authentication, Firestore y Hosting |
-| Google Cloud | Cloud Run, Cloud Scheduler, Artifact Registry y Secret Manager |
-| Cloudflare | DNS, proxy y límite de peticiones |
-| Sentry | Reporte de errores del API |
-| GitHub Actions | Pruebas, escaneo de secretos y despliegues |
-
-**Librerías de código abierto.** En el API: FastAPI, Uvicorn, firebase-admin, google-cloud-firestore, HTTPX, Requests,
-standardwebhooks y sentry-sdk. En el frontend: Vue, Vue Router, el SDK de Firebase, qrcode, Vite y TypeScript. La
-tipografía es IBM Plex Sans y Mono (SIL Open Font License). Las versiones exactas están en
-[backend/constraints.txt](backend/constraints.txt) y [frontend/package-lock.json](frontend/package-lock.json).
-
-**Herramientas de IA.** El código se desarrolló con ayuda de Claude Code. En el video, la narración (voz sintética) y la
-música se generaron con ElevenLabs, y la edición se hizo con Remotion.
+**De terceros.** Clavis usa los servicios de pey, Facturapi, Resend, Firebase, Google Cloud, Cloudflare y Sentry, y
+librerías de código abierto como FastAPI, Vue y Vite. El detalle de cada servicio, librería y recurso, y las
+herramientas de IA usadas, está en [docs/third-party.md](docs/third-party.md).
 
 ## Equipo
 
