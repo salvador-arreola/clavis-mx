@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://clavis.mx">Sitio</a> ·
   <a href="https://app.clavis.mx">Aplicación</a> ·
+  <a href="https://www.youtube.com/watch?v=cmrgKaKUqd0">Video</a> ·
   <a href="docs/testing.md">Cómo probarlo</a> ·
   <a href="docs/architecture.md">Arquitectura</a>
 </p>
@@ -26,6 +27,10 @@ comisión ([Banxico](https://www.banxico.org.mx/sistemas-de-pago/codi-cobro-digi
 
 Proyecto para el [Hackatón México 2026](https://hackatonmexico.com/reglas), con el API de pey.
 
+<p align="center"><a href="https://www.youtube.com/watch?v=cmrgKaKUqd0"><img src="assets/screenshots/video.png" alt="Video de 2 minutos: un cobro CoDi real de principio a fin" width="640"></a></p>
+
+<p align="center"><a href="https://www.youtube.com/watch?v=cmrgKaKUqd0">Ver el video (2 min)</a>: un cobro CoDi real de principio a fin, sin cortes.</p>
+
 ![Landing de Clavis](assets/screenshots/landing.png)
 
 ## Cobros reales
@@ -39,6 +44,10 @@ complemento de pago timbrado y recibo enviado por correo.
 | 15:56 | $0.01 | QR | P-6 | `01M8WC5D8Q6GF6VB7ZMQZGVQBR` |
 | 17:41 | $0.01 | QR | P-11 | `01M8WJ4V055ENKT4EJQJPRJAD1` |
 | 19:52 | $0.01 | QR | P-15 | `01M8WSN2NS69YQ46ZNW5G5ZVB5` |
+
+El 7 de diciembre se grabó en [el video](https://www.youtube.com/watch?v=cmrgKaKUqd0) un pago de $1.00 desde otro
+banco: el cliente escanea el QR, Clavis marca la factura como pagada y timbra el complemento P-26, y el depósito
+aparece en la cuenta del negocio con su clave de rastreo SPEI.
 
 Las facturas y los complementos se timbran en el modo de pruebas del PAC: tienen UUID, XML y PDF, pero no validez
 fiscal.
@@ -200,6 +209,7 @@ cuenta:
 | --- | --- |
 | Pruebas del API | 194 pruebas con el emulador de Firestore, con fakes de pey, Facturapi y Resend |
 | Cobros reales | 3 pagos de $0.01 por QR, con webhook, complemento de pago y recibo por correo |
+| Video | [Un pago de $1.00 de punta a punta](https://www.youtube.com/watch?v=cmrgKaKUqd0), desde otro banco, sin cortes |
 | Producción | API en Cloud Run, app y landing en Firebase Hosting, recordatorios con Cloud Scheduler |
 | Correos | Factura, recibo de pago y aviso de cancelación recibidos desde facturas@clavis.mx |
 
