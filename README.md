@@ -239,6 +239,34 @@ cd frontend && npm install && npm run dev
 Abre http://localhost:5173. La contraseña de todas las cuentas es `clavis1234`; los detalles están en
 [docs/testing.md](docs/testing.md#en-tu-computadora).
 
+## Componentes previos y de terceros
+
+**Previos al hackatón.** Antes del hackatón existía un proyecto propio con el nombre Clavis. De él se reutilizaron la
+arquitectura (sitio y app en Firebase Hosting, API en Cloud Run, inicio de sesión con Google), el nombre, el dominio
+clavis.mx y el proyecto de Google Cloud. No se reutilizó código: todo el código de este repositorio se escribió
+durante el hackatón.
+
+**Servicios de terceros.**
+
+| Servicio | Para qué |
+| --- | --- |
+| [pey](https://docs.pey.mx) | Cobros CoDi (QR y solicitudes al celular) y webhooks de pago |
+| [Facturapi](https://www.facturapi.io) | PAC: timbrado de facturas, complementos de pago y cancelaciones, en modo de pruebas |
+| [Resend](https://resend.com) | Envío de correos desde facturas@clavis.mx |
+| Firebase | Authentication, Firestore y Hosting |
+| Google Cloud | Cloud Run, Cloud Scheduler, Artifact Registry y Secret Manager |
+| Cloudflare | DNS, proxy y límite de peticiones |
+| Sentry | Reporte de errores del API |
+| GitHub Actions | Pruebas, escaneo de secretos y despliegues |
+
+**Librerías de código abierto.** En el API: FastAPI, Uvicorn, firebase-admin, google-cloud-firestore, HTTPX, Requests,
+standardwebhooks y sentry-sdk. En el frontend: Vue, Vue Router, el SDK de Firebase, qrcode, Vite y TypeScript. La
+tipografía es IBM Plex Sans y Mono (SIL Open Font License). Las versiones exactas están en
+[backend/constraints.txt](backend/constraints.txt) y [frontend/package-lock.json](frontend/package-lock.json).
+
+**Herramientas de IA.** El código se desarrolló con ayuda de Claude Code. En el video, la narración (voz sintética) y la
+música se generaron con ElevenLabs, y la edición se hizo con Remotion.
+
 ## Equipo
 
 | Nombre | GitHub |
